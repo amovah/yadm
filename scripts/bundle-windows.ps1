@@ -10,8 +10,10 @@ param(
     [string]$Aria2Version = "1.37.0",
     [string]$YtdlpVersion = "2026.10.26",
     [string]$DenoVersion = "2.9.8",
-    # BtbN's release branch build (patch updates roll in; the checksum is still verified).
-    [string]$FfmpegBranch = "9.0"
+    # BtbN's release branch build, e.g. "9.1" (patch updates roll in; the checksum is
+    # still verified). Empty picks the newest branch BtbN currently publishes, since
+    # their "latest" release drops old branches.
+    [string]$FfmpegBranch = ""
 )
 $ErrorActionPreference = "Stop"
 
@@ -80,8 +82,17 @@ if (-not (Test-Path $Deno)) {
 $Ffmpeg = Join-Path $Vendor "ffmpeg.exe"
 $Ffprobe = Join-Path $Vendor "ffprobe.exe"
 if (-not ((Test-Path $Ffmpeg) -and (Test-Path $Ffprobe))) {
-    $Name = "ffmpeg-n$FfmpegBranch-latest-win64-lgpl-$FfmpegBranch.zip"
     $Base = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
+    if (-not $FfmpegBranch) {
+        $Sums = (Invoke-WebRequest -Uri "$Base/checksums.sha256" -UseBasicParsing).Content
+        if ($Sums -is [byte[]]) { $Sums = [Text.Encoding]::UTF8.GetString($Sums) }
+        $FfmpegBranch = [regex]::Matches($Sums, 'ffmpeg-n(\d+\.\d+)-latest-win64-lgpl-\1\.zip') |
+            ForEach-Object { $_.Groups[1].Value } |
+            Sort-Object { [version]$_ } -Descending |
+            Select-Object -First 1
+        if (-not $FfmpegBranch) { throw "no win64 LGPL release build listed at $Base" }
+    }
+    $Name = "ffmpeg-n$FfmpegBranch-latest-win64-lgpl-$FfmpegBranch.zip"
     $Zip = Join-Path $Tmp $Name
     Get-Verified "$Base/$Name" $Zip (Get-Sum "$Base/checksums.sha256" $Name)
     $Unpacked = Join-Path $Tmp "yadm-ffmpeg"

@@ -7,6 +7,7 @@ mod actions;
 mod autostart;
 mod clipboard;
 mod platform;
+mod single_instance;
 mod store;
 mod theme;
 #[cfg(any(target_os = "macos", windows))]
@@ -54,6 +55,16 @@ pub fn open_main_window(cx: &mut App) {
     });
     if let Err(e) = result {
         tracing::error!("failed to open window: {e:#}");
+    }
+}
+
+/// Brings the main window forward, opening it if it was closed to the tray.
+pub fn show_main_window(cx: &mut App) {
+    cx.activate(true);
+    if let Some(w) = cx.windows().first() {
+        w.update(cx, |_, window, _| window.activate_window()).ok();
+    } else {
+        open_main_window(cx);
     }
 }
 
@@ -202,6 +213,8 @@ fn main() {
     autostart::sync(settings.launch_at_login);
     // Launched by the login item: start in the background.
     let hidden = std::env::args().skip(1).any(|a| a == autostart::HIDDEN_ARG);
+    // Before anything touches the database or starts aria2.
+    let instance = single_instance::acquire_or_exit(&paths.data_dir, hidden);
     let engine = Engine::start(paths, settings.clone());
 
     // The tray keeps YADM alive with no window open.
@@ -237,5 +250,8 @@ fn main() {
             start_in_tray(cx);
         }
         reopen_for_browser_requests(cx);
+        if let Some(instance) = instance {
+            instance.listen(cx, show_main_window);
+        }
     });
 }

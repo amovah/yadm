@@ -69,15 +69,6 @@ impl Tray {
     }
 }
 
-fn show_main_window(cx: &mut App) {
-    cx.activate(true);
-    if let Some(w) = cx.windows().first() {
-        w.update(cx, |_, window, _| window.activate_window()).ok();
-    } else {
-        crate::open_main_window(cx);
-    }
-}
-
 /// Creates the tray (if enabled) and keeps it in sync with the store.
 pub fn start(cx: &mut App) {
     let store = AppStore::global(cx);
@@ -104,15 +95,15 @@ pub fn start(cx: &mut App) {
                         if !cfg!(target_os = "macos")
                             && let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev
                         {
-                            show_main_window(cx);
+                            crate::show_main_window(cx);
                         }
                     }
                     while let Ok(ev) = MenuEvent::receiver().try_recv() {
                         let Some((_, what)) = ids.iter().find(|(id, _)| *id == ev.id) else { continue };
                         match *what {
-                            "show" => show_main_window(cx),
+                            "show" => crate::show_main_window(cx),
                             "add" => {
-                                show_main_window(cx);
+                                crate::show_main_window(cx);
                                 if let Some(w) = cx.windows().first() {
                                     w.update(cx, |_, window, cx| window.dispatch_action(Box::new(NewDownload), cx)).ok();
                                 }

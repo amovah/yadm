@@ -9060,6 +9060,7 @@ name = "yadm-app"
 version = "0.4.0"
 dependencies = [
  "anyhow",
+ "async-channel",
  "chrono",
  "clipboard-rs",
  "embed-resource",

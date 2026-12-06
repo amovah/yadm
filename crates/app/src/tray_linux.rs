@@ -107,15 +107,6 @@ fn spawn() -> anyhow::Result<(Handle<YadmTray>, Receiver<Click>)> {
     Ok((handle, rx))
 }
 
-fn show_main_window(cx: &mut App) {
-    cx.activate(true);
-    if let Some(w) = cx.windows().first() {
-        w.update(cx, |_, window, _| window.activate_window()).ok();
-    } else {
-        crate::open_main_window(cx);
-    }
-}
-
 /// Creates the tray (if enabled) and keeps it in sync with the store.
 pub fn start(cx: &mut App) {
     let store = AppStore::global(cx);
@@ -167,9 +158,9 @@ pub fn start(cx: &mut App) {
                 let clicks: Vec<Click> = rx.try_iter().collect();
                 for click in clicks {
                     match click {
-                        Click::Show => show_main_window(cx),
+                        Click::Show => crate::show_main_window(cx),
                         Click::Add => {
-                            show_main_window(cx);
+                            crate::show_main_window(cx);
                             if let Some(w) = cx.windows().first() {
                                 w.update(cx, |_, window, cx| window.dispatch_action(Box::new(NewDownload), cx)).ok();
                             }

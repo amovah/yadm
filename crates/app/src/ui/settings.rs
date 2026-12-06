@@ -17,7 +17,7 @@ use crate::ui::kit::dp;
 use super::kit::PressableExt as _;
 use yadm_core::schedule::{ScheduleAction, ScheduleRule};
 use yadm_core::settings::new_token;
-use yadm_core::{Category, Settings, ThemePref, format};
+use yadm_core::{BrowserAction, Category, Settings, ThemePref, format};
 
 /// Picks a schedule action for rule `id` (`kind` = limit | pause | window).
 #[derive(Clone, PartialEq, Debug, serde::Deserialize, schemars::JsonSchema, Action)]
@@ -34,6 +34,19 @@ pub struct SetVideoOption {
     pub key: String,
     pub value: Option<String>,
 }
+
+/// Picks what happens to downloads the browser hands over.
+#[derive(Clone, PartialEq, Debug, serde::Deserialize, schemars::JsonSchema, Action)]
+#[action(namespace = yadm_settings)]
+pub struct SetBrowserAction {
+    pub action: String,
+}
+
+const BROWSER_ACTIONS: [(BrowserAction, &str, &str); 3] = [
+    (BrowserAction::Ask, "ask", "Ask me"),
+    (BrowserAction::Now, "now", "Download now"),
+    (BrowserAction::Later, "later", "Add to queue"),
+];
 
 const QUALITIES: [(&str, &str); 6] = [
     ("best", "Best available"),
@@ -730,10 +743,30 @@ impl SettingsView {
             }
             Section::Browser => {
                 let token = s.bridge.token.clone();
+                let on_download = s.bridge.on_download;
+                let on_download_label = BROWSER_ACTIONS.iter().find(|(a, ..)| *a == on_download).map_or("Ask me", |(.., l)| *l);
                 let ext_dir = crate::platform::extension_dir();
                 vec![
                     Self::row("Catch browser downloads", Some("Requires the YADM browser extension"), "bridge chrome firefox intercept", self.switch("bridge", s.bridge.enabled, cx, |s, v| s.bridge.enabled = v), cx),
-                    Self::row("Start without asking", Some("Otherwise YADM shows the New download dialog"), "auto start confirm", self.switch("bridge-auto", s.bridge.auto_start, cx, |s, v| s.bridge.auto_start = v), cx),
+                    Self::row(
+                        "When the browser sends a download",
+                        Some(match on_download {
+                            BrowserAction::Ask => "Shows the New download dialog",
+                            BrowserAction::Now => "Starts in the background; the browser tells you when it's done",
+                            BrowserAction::Later => "Waits in the queue and starts when a slot is free",
+                        }),
+                        "auto start confirm ask now later queue background silent quick",
+                        Button::new("bridge-action")
+                            .small()
+                            .label(on_download_label)
+                            .dropdown_menu(move |menu, _, _| {
+                                BROWSER_ACTIONS.iter().fold(menu, |menu, (a, key, label)| {
+                                    menu.menu_with_check(*label, on_download == *a, Box::new(SetBrowserAction { action: (*key).into() }))
+                                })
+                            })
+                            .pressable("bridge-action"),
+                        cx,
+                    ),
                     Self::row("Port", None, "bridge extension network", narrow(&self.port), cx),
                     Self::row(
                         "Pairing token",
@@ -1025,6 +1058,12 @@ impl Render for SettingsView {
                     "quality" => s.video.default_quality = a.value.unwrap_or_else(|| "1080".into()),
                     _ => s.video.cookies_from_browser = a.value,
                 });
+            }))
+            .on_action(cx.listener(|this, a: &SetBrowserAction, window, cx| {
+                if let Some((action, ..)) = BROWSER_ACTIONS.iter().find(|(_, k, _)| *k == a.action) {
+                    let action = *action;
+                    this.edit(window, cx, |s| s.bridge.on_download = action);
+                }
             }))
             .on_action(cx.listener(|this, a: &SetRuleAction, window, cx| {
                 let id = a.id.clone();

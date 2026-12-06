@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use yadm_aria2::{
     Client, DownloadStatus, LIST_KEYS, NotificationKind, Options, Sidecar, SidecarConfig, Status,
 };
-use yadm_bridge::{Bridge, BridgeConfig, BridgeMessage, BrowserRequest};
+use yadm_bridge::{Bridge, BridgeConfig, BridgeMessage, BrowserAction, BrowserRequest, HandoffStatus};
 
 /// Handle held by the UI. Cloneable; dropping all handles does not stop the
 /// engine — send [`Command::Shutdown`].
@@ -365,7 +365,13 @@ impl Actor {
                     self.updated(res).await;
                 },
                 msg = self.bridge_rx.recv() => match msg {
-                    Ok(BridgeMessage::Download(req)) => self.browser_request(req).await,
+                    Ok(BridgeMessage::Download { req, reply }) => {
+                        let id = self.browser_request(req).await;
+                        let _ = reply.send(id);
+                    }
+                    Ok(BridgeMessage::Status { ids, reply }) => {
+                        let _ = reply.send(self.browser_status(ids));
+                    }
                     Ok(BridgeMessage::Pair { browser, reply }) => {
                         self.next_pair += 1;
                         let id = self.next_pair;
@@ -762,7 +768,9 @@ impl Actor {
     async fn handle_inner(&mut self, cmd: Command) -> anyhow::Result<()> {
         match cmd {
             Command::Add(req) if req.video.is_some() => self.add_video(req)?,
-            Command::Add(req) => self.add(req).await?,
+            Command::Add(req) => {
+                self.add(req).await?;
+            }
             Command::Pause(ids) => {
                 let (videos, ids) = self.split_video(ids);
                 for id in videos {
@@ -936,7 +944,8 @@ impl Actor {
         explicit.unwrap_or_else(|| self.settings.dir_for(category))
     }
 
-    async fn add(&mut self, req: AddRequest) -> anyhow::Result<()> {
+    /// Adds the request's downloads and returns their ids.
+    async fn add(&mut self, req: AddRequest) -> anyhow::Result<Vec<DownloadId>> {
         let c = self.client()?;
         let mut headers = req.headers.clone();
         if let Some(r) = req.referer.as_ref().filter(|r| !r.is_empty()) {
@@ -970,6 +979,7 @@ impl Actor {
         }
         let single = jobs.len() == 1;
 
+        let mut added = vec![];
         for (uris, kind) in jobs {
             let name = match (&req.filename, uris.first()) {
                 (Some(f), _) if single && !f.is_empty() => f.clone(),
@@ -1024,11 +1034,12 @@ impl Actor {
                     ..Default::default()
                 };
                 self.store.upsert(&d)?;
+                added.push(d.id.clone());
                 self.downloads.insert(0, d);
                 self.bind_gid(0, gid);
             }
         }
-        Ok(())
+        Ok(added)
     }
 
     async fn retry(&mut self, id: &str) -> anyhow::Result<()> {
@@ -1479,9 +1490,6 @@ impl Actor {
             .as_ref()
             .is_some_and(|(_, cfg)| cfg.port == want.port && cfg.token == want.token);
         if want.enabled && same {
-            if let Some((_, cfg)) = &mut self.bridge {
-                cfg.auto_start = want.auto_start;
-            }
             return;
         }
         if let Some((b, _)) = self.bridge.take() {
@@ -1510,7 +1518,9 @@ impl Actor {
         }
     }
 
-    async fn browser_request(&mut self, r: BrowserRequest) {
+    /// Handles a browser hand-off; returns the download's id when it was
+    /// started right away, so the extension can report when it finishes.
+    async fn browser_request(&mut self, r: BrowserRequest) -> Option<DownloadId> {
         let mut headers = r.headers.clone();
         if let Some(c) = r.cookies.as_ref().filter(|c| !c.is_empty()) {
             headers.push(format!("Cookie: {c}"));
@@ -1528,18 +1538,62 @@ impl Actor {
             user_agent: r.user_agent.clone(),
             ..Default::default()
         };
-        if self.settings.bridge.auto_start {
-            let name = req
-                .filename
-                .clone()
-                .unwrap_or_else(|| name_from_uri(&r.url));
-            self.handle(Command::Add(req)).await;
-            self.toast(ToastKind::Success, format!("Added from browser: {name}"))
-                .await;
-            self.sync().await;
-        } else {
+        let action = r.action.unwrap_or(self.settings.bridge.on_download);
+        if action == BrowserAction::Ask {
             self.emit(Event::BrowserRequest(req)).await;
+            return None;
         }
+        let name = req
+            .filename
+            .clone()
+            .unwrap_or_else(|| name_from_uri(&r.url));
+        let id = match self.add(req).await {
+            Ok(ids) => ids.into_iter().next(),
+            Err(e) => {
+                self.toast(ToastKind::Error, format!("{e:#}")).await;
+                return None;
+            }
+        };
+        let id = id?;
+        let message = if action == BrowserAction::Now {
+            // Ahead of anything already waiting, so it starts as soon as a slot frees.
+            self.handle(Command::Move { id: id.clone(), pos: 0, absolute: true })
+                .await;
+            format!("Downloading from browser: {name}")
+        } else {
+            format!("Queued from browser: {name}")
+        };
+        self.toast(ToastKind::Success, message).await;
+        self.sync().await;
+        (action == BrowserAction::Now).then_some(id)
+    }
+
+    /// Where the given downloads stand, for the extension's notifications.
+    fn browser_status(&self, ids: Vec<String>) -> Vec<HandoffStatus> {
+        ids.into_iter()
+            .map(|id| match self.get(&id) {
+                Some(d) => HandoffStatus {
+                    state: match d.state {
+                        State::Active => "active",
+                        State::Queued => "queued",
+                        State::Paused => "paused",
+                        State::Failed => "failed",
+                        State::Completed => "completed",
+                        State::Removed => "removed",
+                    }
+                    .into(),
+                    name: d.name.clone(),
+                    error: d.error.clone(),
+                    id,
+                },
+                None => HandoffStatus {
+                    id,
+                    name: String::new(),
+                    state: "removed".into(),
+                    error: None,
+                },
+            })
+            .collect()
     }
 }
 

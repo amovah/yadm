@@ -1,8 +1,11 @@
 //! Localhost bridge for the browser extension.
 //!
 //! `GET /v1/ping` answers `{app, version}`; `POST /v1/downloads` accepts a
-//! [`BrowserRequest`]. Both require `Authorization: Bearer <token>`, and
-//! browser-originated requests must come from an extension origin.
+//! [`BrowserRequest`] and answers `202 {"id"}` when the download started
+//! right away (`{}` when it was queued or shown to the user);
+//! `POST /v1/downloads/status` takes `{"ids": [...]}` and answers a
+//! [`HandoffStatus`] per id. All require `Authorization: Bearer <token>`,
+//! and browser-originated requests must come from an extension origin.
 //!
 //! `POST /v1/pair` lets an unpaired extension get the token without the user
 //! copying it: the app asks the user to allow it, and only then is the token
@@ -20,9 +23,25 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
+/// What YADM does with a download the browser hands over.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BrowserAction {
+    /// Show the New download dialog.
+    #[default]
+    Ask,
+    /// Start it in the background, ahead of the queue.
+    Now,
+    /// Add it to the end of the queue.
+    Later,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BrowserRequest {
+    /// Overrides the app's setting for this download (the extension's
+    /// "Download now/later" menu items).
+    pub action: Option<BrowserAction>,
     pub url: String,
     pub filename: Option<String>,
     pub referrer: Option<String>,
@@ -34,10 +53,29 @@ pub struct BrowserRequest {
     pub headers: Vec<String>,
 }
 
+/// Where a download handed over earlier stands.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HandoffStatus {
+    pub id: String,
+    pub name: String,
+    /// active, queued, paused, completed, failed or removed (unknown ids).
+    pub state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
 /// What the bridge hands to the app.
 #[derive(Debug)]
 pub enum BridgeMessage {
-    Download(BrowserRequest),
+    /// Answer with the new download's id if it was started right away.
+    Download {
+        req: BrowserRequest,
+        reply: oneshot::Sender<Option<String>>,
+    },
+    Status {
+        ids: Vec<String>,
+        reply: oneshot::Sender<Vec<HandoffStatus>>,
+    },
     /// An extension wants the token. Answer `true` to hand it over.
     Pair {
         browser: String,
@@ -47,6 +85,10 @@ pub enum BridgeMessage {
 
 /// How long a pairing request waits for the user's answer.
 const PAIR_TIMEOUT: Duration = Duration::from_secs(120);
+/// How long a hand-off or status request waits for the app.
+const APP_TIMEOUT: Duration = Duration::from_secs(10);
+/// Most ids one status request may ask about.
+const MAX_STATUS_IDS: usize = 200;
 
 #[derive(Debug, Clone)]
 pub struct BridgeConfig {
@@ -125,7 +167,7 @@ async fn add(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
     Json(req): Json<BrowserRequest>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<(StatusCode, Json<serde_json::Value>), StatusCode> {
     authorize(&state, &headers)?;
     let scheme_ok = ["http://", "https://", "ftp://", "sftp://", "magnet:"]
         .iter()
@@ -133,12 +175,46 @@ async fn add(
     if !scheme_ok {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
+    let (reply, answer) = oneshot::channel();
     state
         .tx
-        .send(BridgeMessage::Download(req))
+        .send(BridgeMessage::Download { req, reply })
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    Ok(StatusCode::ACCEPTED)
+    // The app has it either way; without an id the extension just can't
+    // report when it finishes.
+    let body = match tokio::time::timeout(APP_TIMEOUT, answer).await {
+        Ok(Ok(Some(id))) => serde_json::json!({ "id": id }),
+        _ => serde_json::json!({}),
+    };
+    Ok((StatusCode::ACCEPTED, Json(body)))
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct StatusBody {
+    ids: Vec<String>,
+}
+
+async fn status(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<StatusBody>,
+) -> Result<Json<Vec<HandoffStatus>>, StatusCode> {
+    authorize(&state, &headers)?;
+    if body.ids.len() > MAX_STATUS_IDS {
+        return Err(StatusCode::PAYLOAD_TOO_LARGE);
+    }
+    let (reply, answer) = oneshot::channel();
+    state
+        .tx
+        .send(BridgeMessage::Status { ids: body.ids, reply })
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    match tokio::time::timeout(APP_TIMEOUT, answer).await {
+        Ok(Ok(list)) => Ok(Json(list)),
+        _ => Err(StatusCode::SERVICE_UNAVAILABLE),
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -210,6 +286,7 @@ pub async fn start(
     let app = Router::new()
         .route("/v1/ping", get(ping))
         .route("/v1/downloads", post(add))
+        .route("/v1/downloads/status", post(status))
         .route("/v1/pair", post(pair))
         .layer(cors)
         .with_state(state);
@@ -271,19 +348,72 @@ mod tests {
             url: "https://example.com/a.zip".into(),
             ..Default::default()
         };
-        let r = http
-            .post(format!("{base}/v1/downloads"))
-            .bearer_auth("secret")
-            .header("Origin", "chrome-extension://abc")
-            .json(&body)
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(r.status(), 202);
+        let send = |body: BrowserRequest| {
+            let (http, base) = (http.clone(), base.clone());
+            tokio::spawn(async move {
+                http.post(format!("{base}/v1/downloads"))
+                    .bearer_auth("secret")
+                    .header("Origin", "chrome-extension://abc")
+                    .json(&body)
+                    .send()
+                    .await
+                    .unwrap()
+            })
+        };
+        // Started right away: the id comes back.
+        let pending = send(body.clone());
         match rx.recv().await.unwrap() {
-            BridgeMessage::Download(got) => assert_eq!(got, body),
+            BridgeMessage::Download { req, reply } => {
+                assert_eq!(req, body);
+                reply.send(Some("d1".into())).unwrap();
+            }
             other => panic!("unexpected {other:?}"),
         }
+        let r = pending.await.unwrap();
+        assert_eq!(r.status(), 202);
+        assert_eq!(r.json::<serde_json::Value>().await.unwrap(), serde_json::json!({ "id": "d1" }));
+
+        // Queued or shown to the user: no id.
+        let later = BrowserRequest { action: Some(BrowserAction::Later), ..body.clone() };
+        let pending = send(later.clone());
+        match rx.recv().await.unwrap() {
+            BridgeMessage::Download { req, reply } => {
+                assert_eq!(req.action, Some(BrowserAction::Later));
+                reply.send(None).unwrap();
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        let r = pending.await.unwrap();
+        assert_eq!(r.status(), 202);
+        assert_eq!(r.json::<serde_json::Value>().await.unwrap(), serde_json::json!({}));
+
+        // Status needs the token and returns what the app answers.
+        let status_url = format!("{base}/v1/downloads/status");
+        let ids = serde_json::json!({ "ids": ["d1", "gone"] });
+        let r = http.post(&status_url).json(&ids).send().await.unwrap();
+        assert_eq!(r.status(), 401);
+        let pending = tokio::spawn({
+            let (http, url, ids) = (http.clone(), status_url.clone(), ids.clone());
+            async move { http.post(&url).bearer_auth("secret").json(&ids).send().await.unwrap() }
+        });
+        match rx.recv().await.unwrap() {
+            BridgeMessage::Status { ids, reply } => {
+                assert_eq!(ids, ["d1", "gone"]);
+                reply
+                    .send(vec![
+                        HandoffStatus { id: "d1".into(), name: "a.zip".into(), state: "completed".into(), error: None },
+                        HandoffStatus { id: "gone".into(), name: String::new(), state: "removed".into(), error: None },
+                    ])
+                    .unwrap();
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        let r = pending.await.unwrap();
+        assert_eq!(r.status(), 200);
+        let list: serde_json::Value = r.json().await.unwrap();
+        assert_eq!(list[0]["state"], "completed");
+        assert_eq!(list[1]["state"], "removed");
+        assert!(list[0].get("error").is_none());
 
         let bad = BrowserRequest {
             url: "file:///etc/passwd".into(),

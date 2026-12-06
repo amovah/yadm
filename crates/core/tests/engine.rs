@@ -138,6 +138,78 @@ fn category_folder_override() {
     h.shutdown_blocking(Duration::from_secs(5));
 }
 
+/// Minimal HTTP/1.1 POST over a plain socket; returns status and body.
+fn post(port: u16, path: &str, token: &str, body: &str) -> (u16, String) {
+    use std::io::{Read, Write};
+    let mut sock = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(
+        sock,
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut out = String::new();
+    sock.read_to_string(&mut out).unwrap();
+    let status = out[9..12].parse().unwrap();
+    let body = out.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default();
+    (status, body)
+}
+
+#[test]
+fn browser_now_and_later() {
+    if yadm_aria2::find_aria2c().is_none() {
+        eprintln!("aria2c not found; skipping");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = Paths::at(tmp.path().join("data"));
+    let url = serve(10_000);
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let mut s = settings(tmp.path());
+    s.bridge = BridgeSettings { enabled: true, port, token: "t".into(), on_download: BrowserAction::Ask, ..Default::default() };
+
+    let h = Engine::start(paths, s);
+    recv_until(&h, 15, |e| match e {
+        Event::Snapshot(s) if matches!(s.engine, EngineStatus::Running { .. }) => Some(()),
+        _ => None,
+    });
+
+    // "Now" answers with the id, and the status route follows it to completion.
+    let (code, body) = post(port, "/v1/downloads", "t", &format!(r#"{{"url":"{url}","action":"now"}}"#));
+    assert_eq!(code, 202);
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let id = v["id"].as_str().expect("id").to_string();
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        let (code, body) = post(port, "/v1/downloads/status", "t", &format!(r#"{{"ids":["{id}","nope"]}}"#));
+        assert_eq!(code, 200);
+        let list: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(list[1]["state"], "removed");
+        if list[0]["state"] == "completed" {
+            assert_eq!(list[0]["name"], "report final.pdf");
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "not completed: {list}");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+
+    // "Later" queues it without an id; the app's "ask" setting doesn't apply.
+    let (code, body) = post(port, "/v1/downloads", "t", &format!(r#"{{"url":"{url}","action":"later"}}"#));
+    assert_eq!(code, 202);
+    assert_eq!(body.trim(), "{}");
+    recv_until(&h, 10, |e| match e {
+        Event::Snapshot(s) if s.downloads.len() == 2 => Some(()),
+        Event::BrowserRequest(_) => panic!("later must not ask"),
+        _ => None,
+    });
+
+    // With no action the setting ("ask") shows the dialog.
+    let (code, _) = post(port, "/v1/downloads", "t", &format!(r#"{{"url":"{url}"}}"#));
+    assert_eq!(code, 202);
+    recv_until(&h, 10, |e| matches!(e, Event::BrowserRequest(_)).then_some(()));
+    h.shutdown_blocking(Duration::from_secs(5));
+}
+
 /// A video through the engine: queued, run by yt-dlp, completed with its file.
 /// Talks to YouTube, so only with `YADM_VIDEO_TESTS=1`.
 #[test]

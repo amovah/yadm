@@ -18,5 +18,5 @@ pub use category::Category;
 pub use engine::{Engine, EngineHandle};
 pub use model::*;
 pub use paths::Paths;
-pub use settings::{BridgeSettings, Settings, ThemePref, VideoSettings};
+pub use settings::{BridgeSettings, BrowserAction, Settings, ThemePref, VideoSettings};
 pub use yadm_bridge::BrowserRequest;

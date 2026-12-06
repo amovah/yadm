@@ -5,6 +5,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+pub use yadm_bridge::BrowserAction;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -21,7 +22,10 @@ pub struct BridgeSettings {
     pub enabled: bool,
     pub port: u16,
     pub token: String,
-    /// Start browser downloads immediately instead of showing the add dialog.
+    /// What to do with a download the browser hands over.
+    pub on_download: BrowserAction,
+    /// Old on/off form of `on_download = "now"`; read once, never written.
+    #[serde(skip_serializing)]
     pub auto_start: bool,
 }
 
@@ -31,6 +35,7 @@ impl Default for BridgeSettings {
             enabled: true,
             port: 17863,
             token: new_token(),
+            on_download: BrowserAction::Ask,
             auto_start: false,
         }
     }
@@ -140,7 +145,7 @@ impl Settings {
     pub fn load(path: &Path) -> Self {
         let loaded = std::fs::read_to_string(path)
             .ok()
-            .and_then(|s| match toml::from_str(&s) {
+            .and_then(|s| match toml::from_str::<Settings>(&s) {
                 Ok(v) => Some(v),
                 Err(e) => {
                     tracing::warn!("invalid settings, using defaults: {e}");
@@ -148,7 +153,12 @@ impl Settings {
                 }
             });
         match loaded {
-            Some(s) => s,
+            Some(mut s) => {
+                if std::mem::take(&mut s.bridge.auto_start) {
+                    s.bridge.on_download = BrowserAction::Now;
+                }
+                s
+            }
             None => {
                 let s = Settings::default();
                 let _ = s.save(path);
@@ -224,6 +234,21 @@ mod tests {
         let s3 = Settings::load(&p);
         assert_eq!(s3.max_concurrent, 9);
         assert_eq!(s3.split, 8);
+    }
+
+    #[test]
+    fn old_auto_start_becomes_download_now() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.toml");
+        std::fs::write(&p, "[bridge]\nauto_start = true\n").unwrap();
+        let s = Settings::load(&p);
+        assert_eq!(s.bridge.on_download, BrowserAction::Now);
+        s.save(&p).unwrap();
+        let text = std::fs::read_to_string(&p).unwrap();
+        assert!(!text.contains("auto_start"), "{text}");
+        assert!(text.contains("on_download = \"now\""), "{text}");
+        std::fs::write(&p, "[bridge]\nauto_start = false\n").unwrap();
+        assert_eq!(Settings::load(&p).bridge.on_download, BrowserAction::Ask);
     }
 
     #[test]

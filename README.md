@@ -26,9 +26,11 @@ and dark.
 - **Queue control**: a configurable number of simultaneous downloads (default 1); the rest wait in the
   queue and can be reordered.
 - **Organised automatically**: downloads are grouped by category (video, audio, documents, archives,
-  software, images, torrents), with per-category folders (on by default).
+  software, images, torrents), with per-category folders (on by default). **Settings → Folders** can send
+  any category to a folder of its own.
 - **Browser integration**: an MV3 extension for Chrome, Edge and Firefox hands downloads to YADM with cookies,
-  referrer and user agent.
+  referrer and user agent. YADM can ask each time, start them in the background (the browser notifies you when
+  they finish) or add them to the queue.
 - **Clipboard monitor**: offers to download links to files, video pages and magnets you copy.
 - **Scheduler**: limit speed or pause everything at certain times.
 - **Bandwidth limits** and seeding ratio for torrents.
@@ -193,7 +195,18 @@ folder** opens it; in Firefox use `about:debugging` or a signed `.xpi`). The ext
 (or its first download) YADM asks **Connect Firefox to YADM?**, and **Allow** hands the extension its token. The
 token is also in **Settings → Browser** if you'd rather paste it into the extension's options.
 Downloads are cancelled in the browser and sent to YADM. If YADM isn't running, the browser keeps the
-download.
+download. **Settings → Browser → When the browser sends a download** decides what happens next:
+
+- **Ask me** shows the New download dialog.
+- **Download now** starts it in the background, ahead of the queue. The extension shows a browser notification
+  when it finishes or fails.
+- **Add to queue** puts it at the end of the queue, where it starts once a slot is free.
+
+The link menu's **Download now with YADM** and **Download later with YADM** choose for a single link.
+
+`POST /v1/downloads` answers `202 {"id": "…"}` when the download started right away (`{}` otherwise), and
+`POST /v1/downloads/status` with `{"ids": [...]}` reports `{id, name, state, error}` for each id; unknown ids
+come back as `removed`.
 
 The bridge listens on `127.0.0.1` only, requires the token, and accepts browser requests only from extension
 origins. Pairing (`POST /v1/pair`) returns the token only after the user allows it in YADM, one request at a

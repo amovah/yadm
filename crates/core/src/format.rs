@@ -73,6 +73,43 @@ pub fn parse_rate(input: &str) -> Option<u64> {
     (v >= 0.0).then(|| (v * mult) as u64)
 }
 
+/// Turns a pasted checksum into aria2's `checksum` option. Accepts a bare hex
+/// digest (the algorithm follows from its length) or `algo=hex` / `algo:hex`.
+/// `Some(Err)` when the text is there but isn't a digest.
+pub fn checksum(input: &str) -> Option<Result<String, String>> {
+    let t = input.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let (algo, hex) = match t.split_once(['=', ':']) {
+        Some((a, h)) => (Some(a.trim().to_ascii_lowercase().replace('_', "-")), h.trim()),
+        None => (None, t),
+    };
+    if hex.is_empty() || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Some(Err("The checksum should be a hex digest, e.g. a SHA-256".into()));
+    }
+    let by_len = match hex.len() {
+        32 => "md5",
+        40 => "sha-1",
+        56 => "sha-224",
+        64 => "sha-256",
+        96 => "sha-384",
+        128 => "sha-512",
+        _ => return Some(Err("That checksum has an unusual length; use MD5, SHA-1 or SHA-2".into())),
+    };
+    let algo = match algo.as_deref() {
+        None => by_len.to_string(),
+        Some(a) => {
+            let a = if a.starts_with("sha") && !a.contains('-') { format!("sha-{}", &a[3..]) } else { a.to_string() };
+            if a != by_len {
+                return Some(Err(format!("A {a} digest doesn't have {} characters", hex.len())));
+            }
+            a
+        }
+    };
+    Some(Ok(format!("{algo}={}", hex.to_ascii_lowercase())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,5 +125,17 @@ mod tests {
         assert_eq!(parse_rate("2 MB/s"), Some(2 * 1024 * 1024));
         assert_eq!(parse_rate("100"), Some(102_400));
         assert_eq!(parse_rate("abc"), None);
+    }
+
+    #[test]
+    fn checksums() {
+        let sha = "A".repeat(64);
+        assert_eq!(checksum(""), None);
+        assert_eq!(checksum(&sha), Some(Ok(format!("sha-256={}", "a".repeat(64)))));
+        assert_eq!(checksum(&format!("sha256:{sha}")), Some(Ok(format!("sha-256={}", "a".repeat(64)))));
+        assert_eq!(checksum(&format!("MD5={}", "0".repeat(32))), Some(Ok(format!("md5={}", "0".repeat(32)))));
+        assert!(matches!(checksum(&format!("md5={sha}")), Some(Err(_))));
+        assert!(matches!(checksum("xyz"), Some(Err(_))));
+        assert!(matches!(checksum("abc"), Some(Err(_))));
     }
 }

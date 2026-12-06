@@ -100,7 +100,7 @@ fn s(v: impl ToString) -> Value {
 }
 
 /// File name guessed from a URL's last path segment.
-pub(crate) fn name_from_uri(uri: &str) -> String {
+pub fn name_from_uri(uri: &str) -> String {
     if uri.starts_with("magnet:") {
         if let Ok(u) = url::Url::parse(uri) {
             if let Some((_, dn)) = u.query_pairs().find(|(k, _)| k == "dn") {
@@ -1009,6 +1009,22 @@ impl Actor {
             }
             if let Some(l) = req.speed_limit {
                 o.insert("max-download-limit".into(), s(l));
+            }
+            if kind == DownloadKind::Torrent && !req.select_files.is_empty() {
+                let list: Vec<String> = req.select_files.iter().map(u64::to_string).collect();
+                o.insert("select-file".into(), s(list.join(",")));
+            }
+            if single
+                && kind == DownloadKind::Http
+                && let Some(c) = req.checksum.as_ref().filter(|c| !c.is_empty())
+            {
+                o.insert("checksum".into(), s(c));
+            }
+            if let Some(r) = req.seed_ratio {
+                o.insert("seed-ratio".into(), s(format!("{:.2}", r.max(0.0))));
+            }
+            if req.pause_metadata && kind == DownloadKind::Magnet {
+                o.insert("pause-metadata".into(), s("true"));
             }
 
             let gids = match (&req.torrent, kind) {

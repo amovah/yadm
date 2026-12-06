@@ -138,6 +138,47 @@ fn category_folder_override() {
     h.shutdown_blocking(Duration::from_secs(5));
 }
 
+#[test]
+fn checksum_is_verified() {
+    if yadm_aria2::find_aria2c().is_none() {
+        eprintln!("aria2c not found; skipping");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = Paths::at(tmp.path().join("data"));
+    let (good, bad) = (serve(2000), serve(2000));
+    // sha-256 of the 2000 bytes `serve` sends.
+    let digest = "236b232fb94678b33f7cfe5d9b11edf49949b02c5a5820277d2c7b6f65a12a55";
+
+    let h = Engine::start(paths, settings(tmp.path()));
+    recv_until(&h, 15, |e| match e {
+        Event::Snapshot(s) if matches!(s.engine, EngineStatus::Running { .. }) => Some(()),
+        _ => None,
+    });
+    let add = |uri: String, filename: &str, sum: String| {
+        Command::Add(AddRequest {
+            uris: vec![uri],
+            filename: Some(filename.into()),
+            checksum: format::checksum(&sum).unwrap().ok(),
+            ..Default::default()
+        })
+    };
+    h.send(add(good, "good.bin", digest.into()));
+    h.send(add(bad, "bad.bin", "0".repeat(64)));
+    let states = recv_until(&h, 20, |e| match e {
+        Event::Snapshot(s) => {
+            let state = |n: &str| s.downloads.iter().find(|d| d.name == n).map(|d| d.state);
+            match (state("good.bin"), state("bad.bin")) {
+                (Some(g @ State::Completed), Some(b @ (State::Failed | State::Completed))) => Some((g, b)),
+                _ => None,
+            }
+        }
+        _ => None,
+    });
+    assert_eq!(states, (State::Completed, State::Failed));
+    h.shutdown_blocking(Duration::from_secs(5));
+}
+
 /// Minimal HTTP/1.1 POST over a plain socket; returns status and body.
 fn post(port: u16, path: &str, token: &str, body: &str) -> (u16, String) {
     use std::io::{Read, Write};

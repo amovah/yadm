@@ -11,7 +11,7 @@ mod tools;
 mod update;
 
 pub use detect::{Route, route};
-pub use probe::{QualityOption, VideoInfo, default_option, probe, quality_options};
+pub use probe::{QualityOption, VideoInfo, default_option, probe, quality_options, selector_for};
 pub use tools::Tools;
 pub use update::update_ytdlp;
 

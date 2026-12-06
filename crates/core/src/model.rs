@@ -268,6 +268,14 @@ pub struct AddRequest {
     pub speed_limit: Option<u64>,
     /// Download `uris[0]` as a video with yt-dlp.
     pub video: Option<VideoMeta>,
+    /// 1-based file indexes to fetch from `torrent`; empty means all.
+    pub select_files: Vec<u64>,
+    /// aria2 `checksum` value (`sha-256=<hex>`), checked when the file completes.
+    pub checksum: Option<String>,
+    /// Stop seeding at this share ratio; `None` uses the global setting.
+    pub seed_ratio: Option<f32>,
+    /// Pause a magnet's download once its metadata arrives, so files can be picked first.
+    pub pause_metadata: bool,
 }
 
 #[derive(Debug, Clone)]

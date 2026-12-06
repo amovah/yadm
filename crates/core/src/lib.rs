@@ -12,10 +12,11 @@ pub mod paths;
 pub mod schedule;
 pub mod settings;
 pub mod store;
+pub mod torrent;
 pub mod video;
 
 pub use category::Category;
-pub use engine::{Engine, EngineHandle};
+pub use engine::{Engine, EngineHandle, name_from_uri};
 pub use model::*;
 pub use paths::Paths;
 pub use settings::{BridgeSettings, BrowserAction, Settings, ThemePref, VideoSettings};

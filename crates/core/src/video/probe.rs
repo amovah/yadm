@@ -151,15 +151,10 @@ pub fn quality_options(info: &VideoInfo, has_ffmpeg: bool) -> Vec<QualityOption>
     };
 
     let mut out = vec![];
-    let (best_sel, height_sel): (&str, fn(u32) -> String) = if has_ffmpeg {
-        ("bv*+ba/b", |h| format!("bv*[height<={h}]+ba/b[height<={h}]"))
-    } else {
-        ("b", |h| format!("b[height<={h}]"))
-    };
     if formats.is_empty() || formats.iter().any(|f| usable(&f)) {
         out.push(QualityOption {
             label: "Best quality".into(),
-            selector: best_sel.into(),
+            selector: selector_for(None, has_ffmpeg),
             est_size: size_at(None),
             height: None,
             audio_only: false,
@@ -169,7 +164,7 @@ pub fn quality_options(info: &VideoInfo, has_ffmpeg: bool) -> Vec<QualityOption>
     for h in heights {
         out.push(QualityOption {
             label: height_label(h),
-            selector: height_sel(h),
+            selector: selector_for(Some(h), has_ffmpeg),
             est_size: size_at(Some(h)),
             height: Some(h),
             audio_only: false,
@@ -198,6 +193,17 @@ pub fn quality_options(info: &VideoInfo, has_ffmpeg: bool) -> Vec<QualityOption>
         });
     }
     out
+}
+
+/// yt-dlp `-f` selector for the best video up to `max_height` (any height when
+/// `None`). Without ffmpeg only pre-merged formats can be used.
+pub fn selector_for(max_height: Option<u32>, has_ffmpeg: bool) -> String {
+    match (max_height, has_ffmpeg) {
+        (None, true) => "bv*+ba/b".into(),
+        (None, false) => "b".into(),
+        (Some(h), true) => format!("bv*[height<={h}]+ba/b[height<={h}]"),
+        (Some(h), false) => format!("b[height<={h}]"),
+    }
 }
 
 fn height_label(h: u32) -> String {

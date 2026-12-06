@@ -322,6 +322,26 @@ impl AddDownload {
 }
 
 impl AddDownload {
+    /// The category the engine will file this under when left on Auto, so the
+    /// "Save to" row can show the folder it resolves to.
+    fn effective_category(&self, links: &[String], cx: &App) -> Category {
+        if let Some(c) = self.category {
+            return c;
+        }
+        if self.torrent.is_some() || links.first().is_some_and(|l| l.starts_with("magnet:")) {
+            return Category::Torrents;
+        }
+        if self.as_video
+            && let VideoState::Ready { options, selected, .. } = &self.video
+            && let Some(o) = options.get(*selected)
+        {
+            return if o.audio_only { Category::Audio } else { Category::Video };
+        }
+        let filename = self.filename.read(cx).value().trim().to_string();
+        let name = if filename.is_empty() { links.first().cloned().unwrap_or_default() } else { filename };
+        Category::from_name(&name)
+    }
+
     /// The video card under the links: lookup progress, the quality picker, or
     /// an offer to look a page up.
     fn render_video(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -464,7 +484,7 @@ impl Render for AddDownload {
         let magnets = links.iter().filter(|l| l.starts_with("magnet:")).count();
         let single = links.len() == 1 && self.torrent.is_none() && magnets == 0;
         let settings = AppStore::global(cx).read(cx).settings().clone();
-        let dir_label = crate::platform::tilde_path(self.dir.as_ref().unwrap_or(&settings.download_dir));
+        let dir_label = crate::platform::tilde_path(&self.dir.clone().unwrap_or_else(|| settings.dir_for(self.effective_category(&links, cx))));
         let category_label = self.category.map(|c| c.label()).unwrap_or("Auto");
         let summary = match (links.len(), magnets, &self.torrent) {
             (0, _, None) => None,
@@ -565,10 +585,7 @@ impl Render for AddDownload {
                                         }
                                         menu
                                     }).pressable("pick-category"),
-                            )
-                            .when(settings.category_folders && self.dir.is_none(), |this| {
-                                this.child(muted_text("Sorted into a category folder", cx))
-                            }),
+                            ),
                     )
                     .child(
                         h_flex()

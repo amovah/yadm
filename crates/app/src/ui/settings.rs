@@ -17,7 +17,7 @@ use crate::ui::kit::dp;
 use super::kit::PressableExt as _;
 use yadm_core::schedule::{ScheduleAction, ScheduleRule};
 use yadm_core::settings::new_token;
-use yadm_core::{Settings, ThemePref, format};
+use yadm_core::{Category, Settings, ThemePref, format};
 
 /// Picks a schedule action for rule `id` (`kind` = limit | pause | window).
 #[derive(Clone, PartialEq, Debug, serde::Deserialize, schemars::JsonSchema, Action)]
@@ -62,6 +62,7 @@ pub enum SettingsEvent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
     General,
+    Folders,
     Appearance,
     Connections,
     Bandwidth,
@@ -75,7 +76,7 @@ pub enum Section {
 impl Section {
     /// Sidebar groups, in order.
     const GROUPS: [(&'static str, &'static [Section]); 4] = [
-        ("Preferences", &[Section::General, Section::Appearance]),
+        ("Preferences", &[Section::General, Section::Folders, Section::Appearance]),
         ("Transfers", &[Section::Connections, Section::Bandwidth, Section::Schedule]),
         ("Integrations", &[Section::Browser, Section::Clipboard, Section::Video]),
         ("System", &[Section::Advanced]),
@@ -88,6 +89,7 @@ impl Section {
     fn label(self) -> &'static str {
         match self {
             Section::General => "General",
+            Section::Folders => "Folders",
             Section::Appearance => "Appearance",
             Section::Connections => "Connections",
             Section::Bandwidth => "Bandwidth",
@@ -101,7 +103,8 @@ impl Section {
 
     fn blurb(self) -> &'static str {
         match self {
-            Section::General => "Where downloads go and how YADM behaves",
+            Section::General => "How YADM behaves",
+            Section::Folders => "Where downloads are saved, per kind of file",
             Section::Appearance => if crate::platform::IS_MAC {
                 "Theme and menu bar presence"
             } else if crate::platform::HAS_TRAY {
@@ -122,6 +125,7 @@ impl Section {
     fn icon(self) -> Lucide {
         match self {
             Section::General => Lucide::Settings,
+            Section::Folders => Lucide::Folder,
             Section::Appearance => Lucide::Palette,
             Section::Connections => Lucide::Network,
             Section::Bandwidth => Lucide::Gauge,
@@ -430,13 +434,14 @@ impl SettingsView {
         self.save(s, window, cx);
     }
 
-    fn pick_dir(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Asks for a folder and stores it with `set`.
+    fn pick_dir(&mut self, window: &mut Window, cx: &mut Context<Self>, set: impl FnOnce(&mut Settings, std::path::PathBuf) + 'static) {
         let rx = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some("Use folder".into()) });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await
                 && let Some(p) = paths.into_iter().next()
             {
-                this.update_in(cx, |this, window, cx| this.edit(window, cx, |s| s.download_dir = p)).ok();
+                this.update_in(cx, |this, window, cx| this.edit(window, cx, |s| set(s, p))).ok();
             }
         })
         .detach();
@@ -572,17 +577,60 @@ impl SettingsView {
         let narrow = |e: &Entity<InputState>| div().w(dp(120.)).child(Input::new(e).small());
         let wide = |e: &Entity<InputState>| div().w(dp(260.)).child(Input::new(e).small());
         match section {
-            Section::General => {
+            Section::Folders => {
                 let dir = crate::platform::tilde_path(&s.download_dir);
                 let mut rows = vec![
                     Self::row(
                         "Download folder",
                         Some(&dir),
                         "location path directory save",
-                        Button::new("pick-download-dir").small().label("Change…").on_click(cx.listener(|this, _, window, cx| this.pick_dir(window, cx))).pressable("pick-download-dir"),
+                        Button::new("pick-download-dir")
+                            .small()
+                            .label("Change…")
+                            .on_click(cx.listener(|this, _, window, cx| this.pick_dir(window, cx, |s, p| s.download_dir = p)))
+                            .pressable("pick-download-dir"),
                         cx,
                     ),
-                    Self::row("Save in category folders", Some("Video, Music, Documents… inside the download folder"), "organize sort store", self.switch("category-folders", s.category_folders, cx, |s, v| s.category_folders = v), cx),
+                    Self::row("Save in category folders", Some("Video, Audio, Documents… inside the download folder"), "organize sort store subfolder", self.switch("category-folders", s.category_folders, cx, |s, v| s.category_folders = v), cx),
+                ];
+                for c in Category::ALL {
+                    let custom = s.category_dirs.contains_key(&c);
+                    let path = crate::platform::tilde_path(&s.dir_for(c));
+                    let description = if custom { path } else { format!("{path} (default)") };
+                    let change_id = ElementId::Name(format!("pick-dir-{}", c.as_str()).into());
+                    let reset_id = ElementId::Name(format!("reset-dir-{}", c.as_str()).into());
+                    let control = h_flex()
+                        .gap_1()
+                        .when(custom, |this| {
+                            this.child(
+                                Button::new(reset_id.clone())
+                                    .ghost()
+                                    .small()
+                                    .label("Reset")
+                                    .on_click(cx.listener(move |this, _, window, cx| this.edit(window, cx, |s| {
+                                        s.category_dirs.remove(&c);
+                                    })))
+                                    .pressable(reset_id),
+                            )
+                        })
+                        .child(
+                            Button::new(change_id.clone())
+                                .small()
+                                .label("Change…")
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.pick_dir(window, cx, move |s, p| {
+                                        s.category_dirs.insert(c, p);
+                                    })
+                                }))
+                                .pressable(change_id),
+                        );
+                    let keywords = format!("folder location path directory {} category", c.as_str());
+                    rows.push(Self::row(c.label(), Some(&description), &keywords, control, cx));
+                }
+                rows
+            }
+            Section::General => {
+                let mut rows = vec![
                     Self::row("Notify when downloads finish", None, "notification alert complete", self.switch("notify", s.notify_on_complete, cx, |s, v| s.notify_on_complete = v), cx),
                 ];
                 // Without a tray there's no way back to a closed window, so closing quits.

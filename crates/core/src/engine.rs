@@ -933,14 +933,7 @@ impl Actor {
     }
 
     fn target_dir(&self, category: Category, explicit: Option<PathBuf>) -> PathBuf {
-        explicit.unwrap_or_else(|| {
-            let base = self.settings.download_dir.clone();
-            if self.settings.category_folders {
-                base.join(category.folder())
-            } else {
-                base
-            }
-        })
+        explicit.unwrap_or_else(|| self.settings.dir_for(category))
     }
 
     async fn add(&mut self, req: AddRequest) -> anyhow::Result<()> {

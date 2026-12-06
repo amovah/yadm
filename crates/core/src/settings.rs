@@ -1,3 +1,4 @@
+use crate::category::Category;
 use crate::schedule::ScheduleRule;
 use anyhow::Result;
 use rand::Rng;
@@ -78,6 +79,8 @@ pub struct Settings {
     pub download_dir: PathBuf,
     /// Put new downloads into `<dir>/<Category>/`.
     pub category_folders: bool,
+    /// Folders chosen for single categories; they win over the two above.
+    pub category_dirs: BTreeMap<Category, PathBuf>,
     pub max_concurrent: u32,
     pub split: u32,
     pub max_connections_per_server: u32,
@@ -109,6 +112,7 @@ impl Default for Settings {
         Self {
             download_dir: dirs::download_dir().unwrap_or_else(|| PathBuf::from(".")),
             category_folders: true,
+            category_dirs: BTreeMap::new(),
             max_concurrent: 1,
             split: 8,
             max_connections_per_server: 8,
@@ -163,6 +167,18 @@ impl Settings {
         Ok(())
     }
 
+    /// Where a new download of `category` goes unless the user picks a folder.
+    pub fn dir_for(&self, category: Category) -> PathBuf {
+        if let Some(dir) = self.category_dirs.get(&category) {
+            return dir.clone();
+        }
+        if self.category_folders {
+            self.download_dir.join(category.folder())
+        } else {
+            self.download_dir.clone()
+        }
+    }
+
     /// Global aria2 options derived from these settings (without limits, which the scheduler owns).
     pub fn aria2_global_options(&self) -> BTreeMap<String, String> {
         let mut o = BTreeMap::new();
@@ -208,5 +224,21 @@ mod tests {
         let s3 = Settings::load(&p);
         assert_eq!(s3.max_concurrent, 9);
         assert_eq!(s3.split, 8);
+    }
+
+    #[test]
+    fn category_dirs_roundtrip_and_resolve() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.toml");
+        let mut s = Settings { download_dir: "/dl".into(), ..Settings::default() };
+        s.category_dirs.insert(Category::Archives, "/zips".into());
+        s.save(&p).unwrap();
+        let back = Settings::load(&p);
+        assert_eq!(back.category_dirs, s.category_dirs);
+        assert_eq!(back.dir_for(Category::Archives), PathBuf::from("/zips"));
+        assert_eq!(back.dir_for(Category::Video), PathBuf::from("/dl/Video"));
+        let flat = Settings { category_folders: false, ..back };
+        assert_eq!(flat.dir_for(Category::Video), PathBuf::from("/dl"));
+        assert_eq!(flat.dir_for(Category::Archives), PathBuf::from("/zips"));
     }
 }

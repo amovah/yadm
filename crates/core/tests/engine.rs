@@ -114,6 +114,30 @@ fn add_complete_persist_restart() {
     h.shutdown_blocking(Duration::from_secs(5));
 }
 
+#[test]
+fn category_folder_override() {
+    if yadm_aria2::find_aria2c().is_none() {
+        eprintln!("aria2c not found; skipping");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = Paths::at(tmp.path().join("data"));
+    let url = serve(10_000);
+    let mut s = settings(tmp.path());
+    s.category_dirs.insert(Category::Documents, tmp.path().join("papers"));
+
+    let h = Engine::start(paths, s);
+    recv_until(&h, 15, |e| match e {
+        Event::Snapshot(s) if matches!(s.engine, EngineStatus::Running { .. }) => Some(()),
+        _ => None,
+    });
+    h.send(Command::Add(AddRequest { uris: vec![url], ..Default::default() }));
+    recv_until(&h, 20, |e| matches!(e, Event::Completed { .. }).then_some(()));
+    assert!(tmp.path().join("papers/report final.pdf").exists());
+    assert!(!tmp.path().join("dl/Documents").exists());
+    h.shutdown_blocking(Duration::from_secs(5));
+}
+
 /// A video through the engine: queued, run by yt-dlp, completed with its file.
 /// Talks to YouTube, so only with `YADM_VIDEO_TESTS=1`.
 #[test]

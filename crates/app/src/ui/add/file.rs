@@ -5,7 +5,8 @@ use crate::ui::kit::{PressableExt as _, category_icon, dp, muted_text};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, v_flex};
+use crate::ui::kit::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
@@ -76,7 +77,7 @@ impl AddDownload {
                     Button::new("advanced")
                         .ghost()
                         .small()
-                        .icon(Icon::new(if advanced { Lucide::ChevronDown } else { Lucide::ChevronRight }))
+                        .icon(Icon::new(if advanced { Lucide::ChevronDown } else { crate::ui::kit::chevron_forward() }))
                         .label(t!("add.file.advanced").to_string())
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.advanced = !this.advanced;

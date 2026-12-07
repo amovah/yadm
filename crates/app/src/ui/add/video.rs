@@ -7,7 +7,8 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::radio::Radio;
-use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, v_flex};
+use crate::ui::kit::{Mirror as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
@@ -208,7 +209,7 @@ impl AddDownload {
                         .child(
                             div()
                                 .w(dp(80.))
-                                .text_right()
+                                .text_end()
                                 .text_sm()
                                 .text_color(theme.muted_foreground)
                                 .child(o.est_size.map(|n| format!("~ {}", format::bytes(n))).unwrap_or_default()),

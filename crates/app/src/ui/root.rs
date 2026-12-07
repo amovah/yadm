@@ -6,7 +6,8 @@ use crate::ui::add::AddDownload;
 use crate::ui::settings::{SettingsEvent, SettingsView};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _, v_flex};
+use crate::ui::kit::{Mirror as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use crate::ui::kit::dp;
@@ -656,7 +657,7 @@ impl Render for AppView {
             let show_detail = self.detail_open;
             root.child(self.render_sidebar(window, cx)).child(
                 // Linear's inset content panel.
-                div().flex_1().min_w_0().h_full().py_2().pr_2().child(
+                div().flex_1().min_w_0().h_full().py_2().pe(rems(0.5)).child(
                     v_flex()
                         .size_full()
                         .rounded(dp(10.))
@@ -690,7 +691,7 @@ impl Render for AppView {
             }));
         let root = self.register_global_actions(root, cx);
         let clear_pill = self.render_clear_notifications(window, cx);
-        v_flex().relative().size_full().bg(cx.theme().sidebar).children(title_bar).child(root).children(clear_pill)
+        v_flex().relative().size_full().text_start().bg(cx.theme().sidebar).children(title_bar).child(root).children(clear_pill)
     }
 }
 

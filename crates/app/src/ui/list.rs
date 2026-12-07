@@ -8,7 +8,8 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _};
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, v_flex};
+use crate::ui::kit::{Mirror as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use crate::ui::kit::dp;
@@ -70,7 +71,7 @@ impl AppView {
             .border_color(theme.border)
             .cursor_pointer()
             .child(
-                Icon::new(if collapsed { Lucide::ChevronRight } else { Lucide::ChevronDown })
+                Icon::new(if collapsed { crate::ui::kit::chevron_forward() } else { Lucide::ChevronDown })
                     .xsmall()
                     .text_color(theme.muted_foreground),
             )
@@ -170,19 +171,19 @@ impl AppView {
                 div()
                     .w(dp(48.))
                     .flex_shrink_0()
-                    .text_right()
+                    .text_end()
                     .text_xs()
                     .text_color(theme.muted_foreground)
                     .when(show_bar, |this| this.child(format!("{:.0}%", d.progress() * 100.))),
             ))
-            .child(div().w(dp(size_w)).flex_shrink_0().text_right().text_xs().text_color(theme.muted_foreground).child(size))
-            .child(div().w(dp(130.)).flex_shrink_0().text_right().text_xs().text_color(theme.muted_foreground).child(speed_or_status))
+            .child(div().w(dp(size_w)).flex_shrink_0().text_end().text_xs().text_color(theme.muted_foreground).child(size))
+            .child(div().w(dp(130.)).flex_shrink_0().text_end().text_xs().text_color(theme.muted_foreground).child(speed_or_status))
             .when(fit == Fit::Wide, |this| this.child(div().w(dp(96.)).flex_shrink_0().flex().justify_end().child(chip(d.category.label(), Some(category_icon(d.category)), cx))))
             .when(fit == Fit::Wide, |this| this.child(
                 div()
                     .w(dp(36.))
                     .flex_shrink_0()
-                    .text_right()
+                    .text_end()
                     .text_xs()
                     .text_color(theme.muted_foreground)
                     .child(format::relative(d.added_at, now)),
@@ -404,13 +405,13 @@ impl AppView {
                     .occlude()
                     .gap_1()
                     .p_1()
-                    .pl_3()
+                    .ps(rems(0.75))
                     .rounded(dp(8.))
                     .border_1()
                     .border_color(theme.border)
                     .bg(theme.popover)
                     .shadow_lg()
-                    .child(div().pr_2().text_sm().child(yadm_core::i18n::tn("list.bulk.selected", ids.len() as u64)))
+                    .child(div().pe(rems(0.5)).text_sm().child(yadm_core::i18n::tn("list.bulk.selected", ids.len() as u64)))
                     .child(Button::new("bulk-pause").ghost().small().icon(Icon::new(Lucide::Pause)).label(t!("list.action.pause").to_string()).on_click(cx.listener(
                         move |this, _, _, cx| this.store.read(cx).send(Command::Pause(pause_ids.clone())),
                     )).pressable("bulk-pause"))

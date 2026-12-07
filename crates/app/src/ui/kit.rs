@@ -3,12 +3,70 @@
 use crate::theme::{Palette, palette};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::progress::ProgressCircle;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use yadm_core::{Category, Download, State};
 
 pub const ROW_H: f32 = 40.;
+
+/// Whether the UI runs right to left (Persian, Arabic). The language is
+/// fixed for the session, so this is read once.
+pub fn rtl() -> bool {
+    static RTL: std::sync::LazyLock<bool> = std::sync::LazyLock::new(yadm_core::i18n::is_rtl);
+    *RTL
+}
+
+/// A row that mirrors in right-to-left languages: children run from the
+/// right, and `justify_start`/`justify_end` swap sides with them. Use this
+/// instead of gpui-kit's `h_flex` so the whole layout follows the language.
+pub fn h_flex() -> Div {
+    gpui_kit::component::h_flex().when(rtl(), |this| this.flex_row_reverse())
+}
+
+/// Chevron pointing the way reading goes (collapsed sections, "more").
+pub fn chevron_forward() -> Lucide {
+    if rtl() { Lucide::ChevronLeft } else { Lucide::ChevronRight }
+}
+
+/// Chevron pointing back ("Back" buttons).
+pub fn chevron_back() -> Lucide {
+    if rtl() { Lucide::ChevronRight } else { Lucide::ChevronLeft }
+}
+
+/// Side-aware styling: "start" is where lines begin (left, or right in RTL)
+/// and "end" where they finish.
+pub trait Mirror: Styled + Sized {
+    fn ps(self, length: impl Clone + Into<DefiniteLength>) -> Self {
+        if rtl() { self.pr(length) } else { self.pl(length) }
+    }
+
+    fn pe(self, length: impl Clone + Into<DefiniteLength>) -> Self {
+        if rtl() { self.pl(length) } else { self.pr(length) }
+    }
+
+    fn border_s_1(self) -> Self {
+        if rtl() { self.border_r_1() } else { self.border_l_1() }
+    }
+
+    /// Aligns text where lines start. Text alignment is inherited, so set it
+    /// once at the root of a window or dialog.
+    fn text_start(self) -> Self {
+        if rtl() { self.text_right() } else { self.text_left() }
+    }
+
+    /// Aligns text where lines end (number columns).
+    fn text_end(self) -> Self {
+        if rtl() { self.text_left() } else { self.text_right() }
+    }
+
+    /// In a column, keeps children at the side where lines start.
+    fn items_line_start(self) -> Self {
+        if rtl() { self.items_end() } else { self.items_start() }
+    }
+}
+
+impl<T: Styled> Mirror for T {}
 
 /// Interface scale as f32 bits; see [`set_ui_scale`].
 static UI_SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000); // 1.0
@@ -84,6 +142,8 @@ pub fn progress_bar(value: f32, color: Hsla, cx: &App) -> Div {
     div()
         .h(dp(3.))
         .w_full()
+        .flex()
+        .when(rtl(), |this| this.justify_end())
         .rounded_full()
         .bg(cx.theme().muted)
         .child(div().h_full().rounded_full().bg(color).w(relative(value.clamp(0., 1.))))
@@ -158,7 +218,7 @@ pub fn property(label: impl Into<SharedString>, value: impl IntoElement, cx: &Ap
         )
         // A column that keeps children at their own width, so buttons hug their
         // label and line up with plain-text values instead of stretching.
-        .child(div().flex_1().min_w_0().flex().flex_col().items_start().pt(dp(4.)).text_sm().child(value))
+        .child(div().flex_1().min_w_0().flex().flex_col().items_line_start().pt(dp(4.)).text_sm().child(value))
 }
 
 /// Empty strip at the top of a sidebar that clears the macOS traffic lights

@@ -16,7 +16,8 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::menu::DropdownMenu as _;
-use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, WindowExt as _, v_flex};
+use crate::ui::kit::{Mirror as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
@@ -566,7 +567,7 @@ impl AddDownload {
                         Button::new("back")
                             .ghost()
                             .small()
-                            .icon(Icon::new(Lucide::ChevronLeft))
+                            .icon(Icon::new(crate::ui::kit::chevron_back()))
                             .tooltip(t!("add.header.back").to_string())
                             .on_click(cx.listener(|this, _, window, cx| this.back(window, cx)))
                             .pressable("back"),
@@ -719,6 +720,7 @@ impl Render for AddDownload {
         let theme = cx.theme().clone();
         let root = v_flex()
             .gap_3()
+            .text_start()
             .key_context("AddDownload")
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &Submit, window, cx| this.submit(false, window, cx)))

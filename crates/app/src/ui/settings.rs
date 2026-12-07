@@ -12,7 +12,8 @@ use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, Textar
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, WindowExt as _, v_flex};
+use crate::ui::kit::{Mirror as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use crate::ui::kit::dp;
@@ -986,7 +987,7 @@ impl SettingsView {
             .cursor_pointer()
             .text_color(theme.muted_foreground)
             .hover(|this| this.bg(theme.sidebar_accent).text_color(theme.foreground))
-            .child(Icon::new(Lucide::ChevronLeft).small())
+            .child(Icon::new(crate::ui::kit::chevron_back()).small())
             .child(t!("settings.back").into_owned())
             .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Close)))
             .pressable("settings-back");
@@ -1143,7 +1144,7 @@ impl Render for SettingsView {
             }))
             .child(self.render_sidebar(cx))
             .child(
-                div().flex_1().min_w_0().h_full().py_2().pr_2().child(
+                div().flex_1().min_w_0().h_full().py_2().pe(rems(0.5)).child(
                     div()
                         .id("settings-scroll")
                         .size_full()

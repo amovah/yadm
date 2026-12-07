@@ -7,7 +7,8 @@ use crate::theme::palette;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, v_flex};
+use crate::ui::kit::{Mirror as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use crate::ui::kit::dp;
@@ -286,7 +287,7 @@ impl AppView {
             .w(dp(400.))
             .h_full()
             .flex_shrink_0()
-            .border_l_1()
+            .border_s_1()
             .border_color(theme.border)
             .bg(theme.background)
             .on_action(cx.listener(|this, _: &LimitNone, _, cx| this.set_limit(None, cx)))

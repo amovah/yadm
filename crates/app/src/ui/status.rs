@@ -12,7 +12,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use crate::ui::kit::dp;
 use super::kit::PressableExt as _;
+use rust_i18n::t;
 use yadm_core::format;
+use yadm_core::i18n::tn;
 
 const LIMIT_PRESETS: [(&str, u64); 6] = [
     ("256 KB/s", 256),
@@ -34,15 +36,15 @@ impl AppView {
             .ghost()
             .small()
             .icon(Icon::new(Lucide::Gauge).text_color(if limit > 0 { p.yellow } else { theme.muted_foreground }))
-            .label(if limit > 0 { format!("Limit {}", format::speed(limit)) } else { "No limit".into() })
-            .tooltip("Download speed limit")
+            .label(if limit > 0 { t!("status.limit", speed = format::speed(limit)).into_owned() } else { t!("status.no_limit").into_owned() })
+            .tooltip(t!("status.limit_tooltip").to_string())
             .dropdown_menu(move |menu, _, _| {
-                let mut menu = menu.menu_with_check("Unlimited", limit == 0, Box::new(SetDownloadLimit { bytes: 0 })).separator();
+                let mut menu = menu.menu_with_check(t!("status.unlimited").to_string(), limit == 0, Box::new(SetDownloadLimit { bytes: 0 })).separator();
                 for (label, kb) in LIMIT_PRESETS {
                     let bytes = kb * 1024;
                     menu = menu.menu_with_check(label, limit == bytes, Box::new(SetDownloadLimit { bytes }));
                 }
-                menu.separator().menu("Bandwidth settings…", Box::new(OpenBandwidthSettings))
+                menu.separator().menu(t!("status.bandwidth_settings").to_string(), Box::new(OpenBandwidthSettings))
             }).pressable("speed-limit");
 
         let stat = |icon: Lucide, color: Hsla, text: String| {
@@ -50,9 +52,9 @@ impl AppView {
         };
         let counts = match (snap.global.active, snap.global.waiting) {
             (0, 0) => None,
-            (a, 0) => Some(format!("{a} downloading")),
-            (0, w) => Some(format!("{w} queued")),
-            (a, w) => Some(format!("{a} downloading · {w} queued")),
+            (a, 0) => Some(tn("status.downloading", a as u64)),
+            (0, w) => Some(tn("status.queued", w as u64)),
+            (a, w) => Some(format!("{} · {}", tn("status.downloading", a as u64), tn("status.queued", w as u64))),
         };
 
         h_flex()

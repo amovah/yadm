@@ -12,6 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use crate::ui::kit::dp;
 use super::kit::PressableExt as _;
+use rust_i18n::t;
 use yadm_core::{Category, EngineStatus, State};
 
 impl AppView {
@@ -72,11 +73,11 @@ impl AppView {
                     .child(Icon::new(Lucide::ChevronDown).xsmall().text_color(theme.muted_foreground)),
             )
             .dropdown_menu(|menu, _, _| {
-                menu.menu("Settings…", Box::new(OpenSettings))
-                    .menu("Open downloads folder", Box::new(OpenDownloadsFolder))
+                menu.menu(t!("nav.menu.settings").to_string(), Box::new(OpenSettings))
+                    .menu(t!("nav.menu.open_folder").to_string(), Box::new(OpenDownloadsFolder))
                     .separator()
-                    .menu("Hide YADM", Box::new(HideWindow))
-                    .menu("Quit YADM", Box::new(Quit))
+                    .menu(t!("nav.menu.hide").to_string(), Box::new(HideWindow))
+                    .menu(t!("nav.menu.quit").to_string(), Box::new(Quit))
             }).pressable("app-menu");
         let top_row = h_flex()
             .px_2()
@@ -89,7 +90,7 @@ impl AppView {
                     .ghost()
                     .small()
                     .icon(Icon::new(Lucide::Search))
-                    .tooltip(format!("Search  {}", crate::platform::shortcut("⌘K")))
+                    .tooltip(format!("{}  {}", t!("nav.search"), crate::platform::shortcut("⌘K")))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenCommandPalette), cx)).pressable("sidebar-search"),
             )
             .child(
@@ -97,12 +98,12 @@ impl AppView {
                     .outline()
                     .small()
                     .icon(Icon::new(Lucide::Plus))
-                    .tooltip(format!("New download  {}", crate::platform::shortcut("⌘N")))
+                    .tooltip(format!("{}  {}", t!("nav.new_download"), crate::platform::shortcut("⌘N")))
                     .on_click(cx.listener(|this, _, window, cx| this.new_download(window, cx))).pressable("sidebar-new"),
             );
 
 
-        let group_label = |label: &'static str| {
+        let group_label = |label: SharedString| {
             div()
                 .px_2()
                 .pt_4()
@@ -113,7 +114,7 @@ impl AppView {
                 .child(label)
         };
 
-        let mut view_items = vec![self.nav_item("nav-all", Lucide::Inbox, None, "All downloads".into(), Some(snap.downloads.len()).filter(|c| *c > 0), Nav::All, cx)];
+        let mut view_items = vec![self.nav_item("nav-all", Lucide::Inbox, None, Nav::All.title(), Some(snap.downloads.len()).filter(|c| *c > 0), Nav::All, cx)];
         for s in State::GROUPS {
                 let id: &'static str = match s {
                     State::Active => "nav-active",
@@ -123,7 +124,7 @@ impl AppView {
                     _ => "nav-completed",
                 };
             let color = state_color(s, &p, cx);
-            view_items.push(self.nav_item(id, state_icon(s), Some(color), Nav::State(s).title().into(), Some(count_state(s)).filter(|c| *c > 0), Nav::State(s), cx));
+            view_items.push(self.nav_item(id, state_icon(s), Some(color), Nav::State(s).title(), Some(count_state(s)).filter(|c| *c > 0), Nav::State(s), cx));
         }
         let views = v_flex().px_2().gap_px().children(view_items);
 
@@ -141,7 +142,7 @@ impl AppView {
                 }
             }
             let id = ElementId::Name(format!("nav-cat-{}", c.as_str()).into());
-            cat_items.push(self.nav_item(id, category_icon(c), None, c.label().into(), Some(n), Nav::Category(c), cx));
+            cat_items.push(self.nav_item(id, category_icon(c), None, c.label().to_string().into(), Some(n), Nav::Category(c), cx));
         }
         // With nothing downloaded there's nothing to browse by category.
         let any_visible = Category::ALL.len() > hidden;
@@ -157,7 +158,7 @@ impl AppView {
                 .text_color(theme.muted_foreground)
                 .hover(|this| this.bg(theme.sidebar_accent))
                 .child(Icon::new(if expanded { Lucide::ChevronUp } else { Lucide::ChevronDown }).small())
-                .child(if expanded { "Show less".to_string() } else { format!("Show {hidden} more") })
+                .child(if expanded { t!("nav.show_less").into_owned() } else { yadm_core::i18n::tn("nav.show_more", hidden as u64) })
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.show_empty_categories = !this.show_empty_categories;
                     cx.notify();
@@ -182,7 +183,7 @@ impl AppView {
 
         let (dot, engine_label) = match &snap.engine {
             EngineStatus::Running { version } => (p.green, format!("aria2 {version}")),
-            EngineStatus::Starting => (p.yellow, "Starting engine…".to_string()),
+            EngineStatus::Starting => (p.yellow, t!("nav.engine_starting").into_owned()),
             EngineStatus::Failed(e) => (p.red, e.clone()),
         };
         let footer = v_flex()
@@ -214,9 +215,9 @@ impl AppView {
                     .id("sidebar-scroll")
                     .flex_1()
                     .overflow_y_scroll()
-                    .child(group_label("Views"))
+                    .child(group_label(t!("nav.views").to_string().into()))
                     .child(views)
-                    .when(any_visible, |this| this.child(group_label("Categories")).child(categories))
+                    .when(any_visible, |this| this.child(group_label(t!("nav.categories").to_string().into())).child(categories))
                     .children(schedule),
             )
             .child(footer)

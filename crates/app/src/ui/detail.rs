@@ -12,13 +12,19 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use crate::ui::kit::dp;
 use super::kit::PressableExt as _;
+use rust_i18n::t;
 use yadm_core::{Category, Command, Download, DownloadKind, State, format};
 
 gpui_kit::actions!(yadm_detail, [LimitNone, Limit256K, Limit1M, Limit5M]);
 
 fn ts(ms: i64) -> String {
+    use chrono::Datelike as _;
     chrono::DateTime::from_timestamp_millis(ms)
-        .map(|d| d.with_timezone(&chrono::Local).format("%b %-d, %Y %H:%M").to_string())
+        .map(|d| {
+            let d = d.with_timezone(&chrono::Local);
+            let month = t!(format!("format.month.{}", d.month()));
+            t!("detail.timestamp", month = month, day = d.day(), year = d.year(), time = d.format("%H:%M")).into_owned()
+        })
         .unwrap_or_default()
 }
 
@@ -65,7 +71,7 @@ impl AppView {
                                         })),
                                 )
                             })
-                            .child(div().flex_1().truncate().text_xs().child(if name.is_empty() { "(pending)".into() } else { name }))
+                            .child(div().flex_1().truncate().text_xs().child(if name.is_empty() { t!("detail.pending").into_owned() } else { name }))
                             .child(div().text_xs().text_color(theme.muted_foreground).child(format::bytes(f.length))),
                     )
                     .child(progress_bar(pct, theme.progress_bar, cx))
@@ -82,9 +88,9 @@ impl AppView {
         };
 
         let primary_action = match d.state {
-            State::Active | State::Queued => Some(("Pause", Lucide::Pause)),
-            State::Paused => Some(("Resume", Lucide::Play)),
-            State::Failed => Some(("Retry", Lucide::RotateCw)),
+            State::Active | State::Queued => Some((t!("list.action.pause"), Lucide::Pause)),
+            State::Paused => Some((t!("list.action.resume"), Lucide::Play)),
+            State::Failed => Some((t!("list.action.retry"), Lucide::RotateCw)),
             _ => None,
         };
 
@@ -97,14 +103,14 @@ impl AppView {
                 h_flex()
                     .gap_2()
                     .child(status_glyph(&d, cx))
-                    .child(div().text_xs().text_color(state_color(d.state, &p, cx)).child(d.state.label()))
+                    .child(div().text_xs().text_color(state_color(d.state, &p, cx)).child(d.state.label().to_string()))
                     .child(div().flex_1())
                     .child(
                         Button::new("detail-close")
                             .ghost()
                             .xsmall()
                             .icon(Icon::new(Lucide::X))
-                            .tooltip("Close  Esc")
+                            .tooltip(format!("{}  Esc", t!("detail.close")))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.detail_open = false;
                                 cx.notify();
@@ -121,7 +127,7 @@ impl AppView {
                             h_flex()
                                 .text_xs()
                                 .text_color(theme.muted_foreground)
-                                .child(format!("{} of {}", format::bytes(d.completed), format::bytes(d.total)))
+                                .child(t!("detail.progress", done = format::bytes(d.completed), total = format::bytes(d.total)).to_string())
                                 .child(div().flex_1())
                                 .child(format!("{:.1}%", d.progress() * 100.)),
                         ),
@@ -136,7 +142,7 @@ impl AppView {
                             Button::new("detail-primary")
                                 .small()
                                 .icon(Icon::new(icon))
-                                .label(label)
+                                .label(label.to_string())
                                 .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx)).pressable("detail-primary"),
                         )
                     })
@@ -145,7 +151,7 @@ impl AppView {
                             Button::new("detail-open")
                                 .small()
                                 .icon(Icon::new(Lucide::ExternalLink))
-                                .label("Open")
+                                .label(t!("list.action.open").to_string())
                                 .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSelected), cx)).pressable("detail-open"),
                         )
                     })
@@ -154,7 +160,7 @@ impl AppView {
                             .small()
                             .ghost()
                             .icon(Icon::new(Lucide::FolderOpen))
-                            .tooltip(format!("{}  {}", crate::platform::REVEAL, crate::platform::shortcut("⌘O")))
+                            .tooltip(format!("{}  {}", crate::platform::reveal_label(), crate::platform::shortcut("⌘O")))
                             .on_click(|_, window, cx| window.dispatch_action(Box::new(RevealSelected), cx)).pressable("detail-reveal"),
                     )
                     .child(
@@ -162,7 +168,7 @@ impl AppView {
                             .small()
                             .ghost()
                             .icon(Icon::new(Lucide::Link))
-                            .tooltip("Copy source URL")
+                            .tooltip(t!("list.action.copy_url").to_string())
                             .on_click(|_, window, cx| window.dispatch_action(Box::new(CopySourceUrl), cx)).pressable("detail-copy"),
                     )
                     .child(div().flex_1())
@@ -171,21 +177,21 @@ impl AppView {
                             .small()
                             .ghost()
                             .icon(Icon::new(if d.state == State::Completed { Lucide::ListX } else { Lucide::CircleX }))
-                            .tooltip(if d.state == State::Completed { "Remove from list" } else { "Cancel download" })
+                            .tooltip(if d.state == State::Completed { t!("list.action.remove_from_list") } else { t!("list.action.cancel") }.to_string())
                             .on_click(|_, window, cx| window.dispatch_action(Box::new(RemoveSelected), cx)).pressable("detail-remove"),
                     ),
             );
 
-        let limit_label = d.speed_limit.map(format::speed).unwrap_or_else(|| "Unlimited".into());
+        let limit_label = d.speed_limit.map(format::speed).unwrap_or_else(|| t!("detail.unlimited").into_owned());
         let category = d.category;
         let cat_id = d.id.clone();
         let props = v_flex()
             .gap_0p5()
             .p_4()
-            .child(section_label("Properties", cx))
+            .child(section_label(t!("detail.properties").to_string(), cx))
             .when(d.state == State::Active, |this| {
                 this.child(property(
-                    "Speed",
+                    t!("detail.speed").to_string(),
                     // Only torrents upload; for HTTP/FTP the upload side is always zero.
                     if matches!(d.kind, DownloadKind::Torrent | DownloadKind::Magnet) {
                         format!("↓ {}   ↑ {}", format::speed(d.dl_speed), format::speed(d.ul_speed))
@@ -194,27 +200,27 @@ impl AppView {
                     },
                     cx,
                 ))
-                    .child(property("Time left", d.eta_secs().map(format::duration).unwrap_or_else(|| "—".into()), cx))
+                    .child(property(t!("detail.time_left").to_string(), d.eta_secs().map(format::duration).unwrap_or_else(|| "—".into()), cx))
                     .when(d.kind != DownloadKind::Video, |this| this.child(property(
-                        if matches!(d.kind, DownloadKind::Torrent | DownloadKind::Magnet) { "Peers" } else { "Connections" },
+                        if matches!(d.kind, DownloadKind::Torrent | DownloadKind::Magnet) { t!("detail.peers") } else { t!("detail.connections") }.to_string(),
                         match d.seeders {
-                            Some(s) => format!("{} ({} seeders)", d.connections, s),
+                            Some(s) => yadm_core::i18n::tn("detail.seeders", s).replace("%{connections}", &d.connections.to_string()),
                             None => d.connections.to_string(),
                         },
                         cx,
                     )))
             })
-            .child(property("Size", if d.total > 0 { format::bytes(d.total) } else { "Unknown".into() }, cx))
+            .child(property(t!("detail.size").to_string(), if d.total > 0 { format::bytes(d.total) } else { t!("detail.unknown").into_owned() }, cx))
             .when_some(d.video.as_ref().filter(|v| !v.quality_label.is_empty()), |this, v| {
                 let q = match &d.note {
                     Some(n) if d.state == State::Active => format!("{} · {n}…", v.quality_label),
                     _ => v.quality_label.clone(),
                 };
-                this.child(property("Quality", q, cx))
+                this.child(property(t!("detail.quality").to_string(), q, cx))
             })
-            .when(d.uploaded > 0, |this| this.child(property("Uploaded", format::bytes(d.uploaded), cx)))
+            .when(d.uploaded > 0, |this| this.child(property(t!("detail.uploaded").to_string(), format::bytes(d.uploaded), cx)))
             .child(property(
-                "Category",
+                t!("detail.category").to_string(),
                 Button::new("detail-category")
                     .ghost()
                     .xsmall()
@@ -231,9 +237,9 @@ impl AppView {
             ))
             .when(d.state.is_live(), |this| {
                 this.child(property(
-                    "Speed limit",
+                    t!("detail.speed_limit").to_string(),
                     Button::new("detail-limit").ghost().xsmall().icon(Icon::new(Lucide::Gauge)).label(limit_label).dropdown_menu(|menu, _, _| {
-                        menu.menu("Unlimited", Box::new(LimitNone))
+                        menu.menu(t!("detail.unlimited").to_string(), Box::new(LimitNone))
                             .menu("256 KB/s", Box::new(Limit256K))
                             .menu("1 MB/s", Box::new(Limit1M))
                             .menu("5 MB/s", Box::new(Limit5M))
@@ -242,7 +248,7 @@ impl AppView {
                 ))
             })
             .child(property(
-                "Location",
+                t!("detail.location").to_string(),
                 div()
                     .id("detail-location")
                     .text_xs()
@@ -253,10 +259,10 @@ impl AppView {
                 cx,
             ))
             .when_some(d.uris.first().cloned(), |this, u| {
-                this.child(property("Source", div().w_full().min_w_0().text_xs().text_color(theme.muted_foreground).child(u), cx))
+                this.child(property(t!("detail.source").to_string(), div().w_full().min_w_0().text_xs().text_color(theme.muted_foreground).child(u), cx))
             })
-            .child(property("Added", ts(d.added_at), cx))
-            .when_some(d.finished_at, |this, f| this.child(property("Finished", ts(f), cx)))
+            .child(property(t!("detail.added").to_string(), ts(d.added_at), cx))
+            .when_some(d.finished_at, |this, f| this.child(property(t!("detail.finished").to_string(), ts(f), cx)))
             .when_some(d.error.clone(), |this, e| {
                 this.child(
                     div()
@@ -274,7 +280,7 @@ impl AppView {
 
         // Only multi-file torrents need a file list (to pick what to download).
         let files = (matches!(d.kind, DownloadKind::Torrent | DownloadKind::Magnet) && d.files.len() > 1)
-            .then(|| v_flex().px_4().pb_4().gap_2().child(section_label("Files", cx)).child(self.render_files(&d, cx)));
+            .then(|| v_flex().px_4().pb_4().gap_2().child(section_label(t!("detail.files").to_string(), cx)).child(self.render_files(&d, cx)));
 
         v_flex()
             .w(dp(400.))

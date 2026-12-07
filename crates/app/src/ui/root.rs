@@ -10,6 +10,7 @@ use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use crate::ui::kit::dp;
+use rust_i18n::t;
 use std::collections::{BTreeSet, HashSet};
 use std::time::Duration;
 use yadm_core::{AddRequest, Category, Command, Download, State, ToastKind};
@@ -23,13 +24,13 @@ pub enum Nav {
 }
 
 impl Nav {
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> SharedString {
         match self {
-            Nav::All => "All downloads",
-            Nav::State(State::Active) => "Downloading",
-            Nav::State(s) => s.label(),
-            Nav::Category(c) => c.label(),
-            Nav::Settings => "Settings",
+            Nav::All => t!("nav.all").to_string().into(),
+            Nav::State(State::Active) => t!("nav.downloading").to_string().into(),
+            Nav::State(s) => s.label().to_string().into(),
+            Nav::Category(c) => c.label().to_string().into(),
+            Nav::Settings => t!("nav.settings").to_string().into(),
         }
     }
 
@@ -96,7 +97,7 @@ pub const TOOLBAR_HEIGHT: f32 = 48.;
 impl AppView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let store = AppStore::global(cx);
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Filter by name or host…"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("list.search_placeholder").to_string()));
         let mut subs = vec![];
         subs.push(cx.observe(&store, |this, _, cx| {
             this.rebuild_rows(cx);
@@ -192,19 +193,19 @@ impl AppView {
             return;
         }
         let title = if links.len() == 1 {
-            format!("Download {}?", crate::clipboard::short_name(&links[0]))
+            t!("window.clipboard.one", name = crate::clipboard::short_name(&links[0])).into_owned()
         } else {
-            format!("Download {} copied links?", links.len())
+            yadm_core::i18n::tn("window.clipboard.many", links.len() as u64)
         };
         let view = cx.entity().downgrade();
         let note = Notification::new()
-            .title("Link copied")
+            .title(t!("window.clipboard.title").to_string())
             .message(title)
             .action(move |_, _, _| {
                 let view = view.clone();
                 let links = links.clone();
                 gpui_kit::component::button::Button::new("clip-add")
-                    .label("Add")
+                    .label(t!("window.clipboard.add").to_string())
                     .on_click(move |_, window, cx| {
                         let req = AddRequest { uris: links.clone(), ..Default::default() };
                         view.update(cx, |this, cx| this.open_add(Some(req), window, cx)).ok();
@@ -387,13 +388,11 @@ impl AppView {
             let (allow, deny) = (store.clone(), store.clone());
             alert
                 .entrance(gpui_kit::component::dialog::DialogEntrance::None)
-                .title(format!("Connect {browser} to YADM?"))
-                .description(
-                    "The YADM extension wants to send downloads here. Allow it only if you just installed or set up the extension.",
-                )
+                .title(t!("window.pair.title", browser = browser).to_string())
+                .description(t!("window.pair.description").to_string())
                 .show_cancel(true)
-                .cancel_text("Deny")
-                .ok_text("Allow")
+                .cancel_text(t!("window.pair.deny").to_string())
+                .ok_text(t!("window.pair.allow").to_string())
                 .on_ok(move |_, _, cx| {
                     allow.read(cx).send(Command::AnswerPair { id, allow: true });
                     true
@@ -422,31 +421,42 @@ impl AppView {
             return;
         }
 
-        let trash = crate::platform::TRASH;
+        let trash = if cfg!(windows) {
+            t!("window.trash.windows")
+        } else if cfg!(target_os = "macos") {
+            t!("window.trash.mac")
+        } else {
+            t!("window.trash.linux")
+        };
         let n = items.len();
+        let count = |key: &str| yadm_core::i18n::tn(key, n as u64);
         let title = match (n, unfinished.is_empty(), delete_files) {
-            (1, false, _) => format!("Cancel “{}”?", items[0].name),
-            (1, true, _) => format!("Delete “{}”?", items[0].name),
-            (_, false, _) if finished.is_empty() => format!("Cancel {n} downloads?"),
-            (_, true, _) => format!("Delete {n} downloads?"),
-            _ => format!("Remove {n} downloads?"),
+            (1, false, _) => t!("window.remove.cancel_one", name = items[0].name).into_owned(),
+            (1, true, _) => t!("window.remove.delete_one", name = items[0].name).into_owned(),
+            (_, false, _) if finished.is_empty() => count("window.remove.cancel_many"),
+            (_, true, _) => count("window.remove.delete_many"),
+            _ => count("window.remove.remove_many"),
         };
         let description = if finished.is_empty() {
-            format!("The download stops and its partial files are moved to the {trash}.")
+            t!("window.remove.desc_cancel", trash = trash)
         } else if unfinished.is_empty() {
-            format!("The downloaded files are moved to the {trash}.")
+            t!("window.remove.desc_delete", trash = trash)
         } else if delete_files {
-            format!("Unfinished downloads stop. All their files are moved to the {trash}.")
+            t!("window.remove.desc_delete_mixed", trash = trash)
         } else {
-            format!("Unfinished downloads stop and their partial files are moved to the {trash}. Finished files stay on disk.")
-        };
-        let ok_text = if finished.is_empty() {
-            if n == 1 { "Cancel download" } else { "Cancel downloads" }
+            t!("window.remove.desc_remove_mixed", trash = trash)
+        }
+        .into_owned();
+        let ok_text: SharedString = if finished.is_empty() {
+            if n == 1 { t!("window.remove.ok_cancel_one") } else { t!("window.remove.ok_cancel_many") }
         } else if delete_files {
-            "Delete"
+            t!("window.remove.ok_delete")
         } else {
-            "Remove"
-        };
+            t!("window.remove.ok_remove")
+        }
+        .to_string()
+        .into();
+        let keep_text: SharedString = t!("window.remove.keep").to_string().into();
         window.open_alert_dialog(cx, move |alert, _, _| {
             let (finished, unfinished) = (finished.clone(), unfinished.clone());
             let store = store.clone();
@@ -455,8 +465,8 @@ impl AppView {
                 .title(title.clone())
                 .description(description.clone())
                 .show_cancel(true)
-                .cancel_text("Keep")
-                .ok_text(ok_text)
+                .cancel_text(keep_text.clone())
+                .ok_text(ok_text.clone())
                 .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
                 .on_ok(move |_, _, cx| {
                     let store = store.read(cx);
@@ -547,7 +557,7 @@ impl AppView {
                 this.with_cursor_download(cx, |d| url = d.uris.first().cloned());
                 if let Some(u) = url {
                     cx.write_to_clipboard(ClipboardItem::new_string(u));
-                    window.push_notification(Notification::info("Source URL copied"), cx);
+                    window.push_notification(Notification::info(t!("window.url_copied").to_string()), cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &MoveUp, _, cx| {
@@ -674,7 +684,7 @@ impl Render for AppView {
                             let metalink = p.extension().is_some_and(|e| e != "torrent");
                             this.store.read(cx).send(Command::Add(AddRequest { torrent: Some(bytes), metalink, ..Default::default() }));
                         }
-                        Err(e) => window.push_notification(Notification::error(format!("Couldn't read {}: {e}", p.display())), cx),
+                        Err(e) => window.push_notification(Notification::error(t!("window.read_failed", path = p.display(), error = e).to_string()), cx),
                     }
                 }
             }));
@@ -731,8 +741,8 @@ impl AppView {
                         .small()
                         .outline()
                         .rounded(ButtonRounded::Large)
-                        .label(format!("Clear all ({count})"))
-                        .tooltip("Dismiss all notifications")
+                        .label(t!("window.clear_all", n = count).to_string())
+                        .tooltip(t!("window.clear_all_tooltip").to_string())
                         .on_click(cx.listener(|_, _, window, cx| {
                             window.clear_notifications(cx);
                             cx.notify();

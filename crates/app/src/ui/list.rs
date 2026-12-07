@@ -13,6 +13,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use crate::ui::kit::dp;
 use super::kit::PressableExt as _;
+use rust_i18n::t;
 use std::ops::Range;
 use yadm_core::{Command, Download, State, format};
 
@@ -106,9 +107,9 @@ impl AppView {
                 .map(|e| format!("{} · {}", format::speed(d.dl_speed), format::duration(e)))
                 .unwrap_or_else(|| format::speed(d.dl_speed))
                 .into(),
-            State::Failed => "Failed".into(),
-            State::Paused => "Paused".into(),
-            State::Queued => d.queue_pos.map(|q| format!("#{}", q + 1)).unwrap_or_else(|| "Queued".into()).into(),
+            State::Failed => t!("list.status.failed").to_string().into(),
+            State::Paused => t!("list.status.paused").to_string().into(),
+            State::Queued => d.queue_pos.map(|q| format!("#{}", q + 1)).unwrap_or_else(|| t!("list.status.queued").into_owned()).into(),
             State::Completed => d.finished_at.map(|f| format::relative(f, now)).unwrap_or_default().into(),
             State::Removed => "".into(),
         };
@@ -226,30 +227,30 @@ impl AppView {
                 let d = d.clone();
                 move |menu, _, _| {
                     let menu = match d.state {
-                        State::Active | State::Queued => menu.menu_with_icon("Pause", Lucide::Pause, Box::new(PauseResume)),
-                        State::Paused => menu.menu_with_icon("Resume", Lucide::Play, Box::new(PauseResume)),
-                        State::Failed => menu.menu_with_icon("Retry", Lucide::RotateCw, Box::new(RetrySelected)),
+                        State::Active | State::Queued => menu.menu_with_icon(t!("list.action.pause").to_string(), Lucide::Pause, Box::new(PauseResume)),
+                        State::Paused => menu.menu_with_icon(t!("list.action.resume").to_string(), Lucide::Play, Box::new(PauseResume)),
+                        State::Failed => menu.menu_with_icon(t!("list.action.retry").to_string(), Lucide::RotateCw, Box::new(RetrySelected)),
                         _ => menu,
                     };
-                    menu.when(d.state == State::Completed, |m| m.menu_with_icon("Open", Lucide::ExternalLink, Box::new(OpenSelected)))
-                        .menu_with_icon("Open details", Lucide::PanelRight, Box::new(OpenDetails))
-                        .menu_with_icon(crate::platform::REVEAL, Lucide::FolderOpen, Box::new(RevealSelected))
-                        .menu_with_icon("Copy source URL", Lucide::Link, Box::new(CopySourceUrl))
+                    menu.when(d.state == State::Completed, |m| m.menu_with_icon(t!("list.action.open").to_string(), Lucide::ExternalLink, Box::new(OpenSelected)))
+                        .menu_with_icon(t!("list.action.open_details").to_string(), Lucide::PanelRight, Box::new(OpenDetails))
+                        .menu_with_icon(crate::platform::reveal_label(), Lucide::FolderOpen, Box::new(RevealSelected))
+                        .menu_with_icon(t!("list.action.copy_url").to_string(), Lucide::Link, Box::new(CopySourceUrl))
                         .when(d.state == State::Queued, |m| {
                             m.separator()
-                                .menu_with_icon("Move up", Lucide::ArrowUp, Box::new(MoveUp))
-                                .menu_with_icon("Move down", Lucide::ArrowDown, Box::new(MoveDown))
+                                .menu_with_icon(t!("list.action.move_up").to_string(), Lucide::ArrowUp, Box::new(MoveUp))
+                                .menu_with_icon(t!("list.action.move_down").to_string(), Lucide::ArrowDown, Box::new(MoveDown))
                         })
                         .separator()
                         // Unfinished downloads have one way out: cancel, which also
                         // clears the partial files. Finished ones keep or drop the file.
                         .when(d.state != State::Completed, |m| {
-                            m.menu_with_icon("Cancel download", Lucide::CircleX, Box::new(RemoveSelected))
+                            m.menu_with_icon(t!("list.action.cancel").to_string(), Lucide::CircleX, Box::new(RemoveSelected))
                         })
                         .when(d.state == State::Completed, |m| {
-                            m.menu_with_icon("Remove from list", Lucide::ListX, Box::new(RemoveSelected))
+                            m.menu_with_icon(t!("list.action.remove_from_list").to_string(), Lucide::ListX, Box::new(RemoveSelected))
                                 .menu_with_icon(
-                                    if d.files.len() > 1 { "Delete files" } else { "Delete file" },
+                                    if d.files.len() > 1 { t!("list.action.delete_files") } else { t!("list.action.delete_file") }.to_string(),
                                     Lucide::Trash,
                                     Box::new(RemoveSelectedWithFiles),
                                 )
@@ -274,10 +275,11 @@ impl AppView {
         let theme = cx.theme().clone();
         let total = self.order.len();
         let group_label = match self.group_by {
-            GroupBy::Status => "Status",
-            GroupBy::Category => "Category",
-            GroupBy::None => "No grouping",
-        };
+            GroupBy::Status => t!("list.group.status"),
+            GroupBy::Category => t!("list.group.category"),
+            GroupBy::None => t!("list.group.none"),
+        }
+        .to_string();
         let group_by = self.group_by;
         h_flex()
             .h(dp(TOOLBAR_HEIGHT))
@@ -304,9 +306,9 @@ impl AppView {
                     .icon(Icon::new(Lucide::Layers))
                     .label(group_label)
                     .dropdown_menu(move |menu, _, _| {
-                        menu.menu_with_check("Status", group_by == GroupBy::Status, Box::new(GroupByStatus))
-                            .menu_with_check("Category", group_by == GroupBy::Category, Box::new(GroupByCategory))
-                            .menu_with_check("No grouping", group_by == GroupBy::None, Box::new(GroupByNone))
+                        menu.menu_with_check(t!("list.group.status").to_string(), group_by == GroupBy::Status, Box::new(GroupByStatus))
+                            .menu_with_check(t!("list.group.category").to_string(), group_by == GroupBy::Category, Box::new(GroupByCategory))
+                            .menu_with_check(t!("list.group.none").to_string(), group_by == GroupBy::None, Box::new(GroupByNone))
                     }).pressable("group-by"),
             )
             .child(
@@ -314,7 +316,7 @@ impl AppView {
                     .ghost()
                     .small()
                     .icon(Icon::new(Lucide::Pause))
-                    .tooltip(format!("Pause all  {}", crate::platform::shortcut("⌥⌘P")))
+                    .tooltip(format!("{}  {}", t!("list.pause_all"), crate::platform::shortcut("⌥⌘P")))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(PauseAll), cx)).pressable("pause-all"),
             )
             .child(
@@ -322,7 +324,7 @@ impl AppView {
                     .ghost()
                     .small()
                     .icon(Icon::new(Lucide::Play))
-                    .tooltip(format!("Resume all  {}", crate::platform::shortcut("⌥⌘R")))
+                    .tooltip(format!("{}  {}", t!("list.resume_all"), crate::platform::shortcut("⌥⌘R")))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ResumeAll), cx)).pressable("resume-all"),
             )
             .child(
@@ -330,7 +332,7 @@ impl AppView {
                     .ghost()
                     .small()
                     .icon(Icon::new(Lucide::ListX))
-                    .tooltip("Clear completed")
+                    .tooltip(t!("list.clear_completed").to_string())
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ClearFinished), cx)).pressable("clear-finished"),
             )
             .child(
@@ -338,7 +340,7 @@ impl AppView {
                     .primary()
                     .small()
                     .icon(Icon::new(Lucide::Plus))
-                    .label("Add")
+                    .label(t!("list.add").to_string())
                     .on_click(cx.listener(|this, _, window, cx| this.new_download(window, cx))).pressable("add"),
             )
             .into_any_element()
@@ -363,22 +365,23 @@ impl AppView {
                     .justify_center()
                     .child(Icon::new(Lucide::ArrowDownToLine).large().text_color(theme.muted_foreground)),
             )
-            .child(div().font_weight(FontWeight::MEDIUM).child(if filtered { "Nothing here" } else { "No downloads yet" }))
+            .child(div().font_weight(FontWeight::MEDIUM).child(if filtered { t!("list.empty.filtered") } else { t!("list.empty.none") }.to_string()))
             .child(
                 h_flex()
                     .gap_1()
                     .text_color(theme.muted_foreground)
-                    .child("Paste a link with")
-                    .child(kbd(&crate::platform::shortcut("⌘V"), cx))
-                    .child("or create one with")
-                    .child(kbd(&crate::platform::shortcut("⌘N"), cx)),
+                    .children(with_keys(
+                        &t!("list.empty.hint"),
+                        &[("%{paste}", &crate::platform::shortcut("⌘V")), ("%{new}", &crate::platform::shortcut("⌘N"))],
+                        cx,
+                    )),
             )
             .when(!filtered, |this| {
                 this.child(
                     Button::new("empty-add")
                         .primary()
                         .small()
-                        .child(h_flex().gap_1p5().child("New download").child(kbd_on(&crate::platform::shortcut("⌘N"), theme.primary_foreground)))
+                        .child(h_flex().gap_1p5().child(t!("list.empty.new_download").to_string()).child(kbd_on(&crate::platform::shortcut("⌘N"), theme.primary_foreground)))
                         .on_click(cx.listener(|this, _, window, cx| this.new_download(window, cx))).pressable("empty-add"),
                 )
             })
@@ -407,18 +410,18 @@ impl AppView {
                     .border_color(theme.border)
                     .bg(theme.popover)
                     .shadow_lg()
-                    .child(div().pr_2().text_sm().child(format!("{} selected", ids.len())))
-                    .child(Button::new("bulk-pause").ghost().small().icon(Icon::new(Lucide::Pause)).label("Pause").on_click(cx.listener(
+                    .child(div().pr_2().text_sm().child(yadm_core::i18n::tn("list.bulk.selected", ids.len() as u64)))
+                    .child(Button::new("bulk-pause").ghost().small().icon(Icon::new(Lucide::Pause)).label(t!("list.action.pause").to_string()).on_click(cx.listener(
                         move |this, _, _, cx| this.store.read(cx).send(Command::Pause(pause_ids.clone())),
                     )).pressable("bulk-pause"))
-                    .child(Button::new("bulk-resume").ghost().small().icon(Icon::new(Lucide::Play)).label("Resume").on_click(cx.listener(
+                    .child(Button::new("bulk-resume").ghost().small().icon(Icon::new(Lucide::Play)).label(t!("list.action.resume").to_string()).on_click(cx.listener(
                         move |this, _, _, cx| this.store.read(cx).send(Command::Resume(resume_ids.clone())),
                     )).pressable("bulk-resume"))
-                    .child(Button::new("bulk-remove").ghost().small().icon(Icon::new(Lucide::Trash)).label("Remove").on_click(cx.listener(
+                    .child(Button::new("bulk-remove").ghost().small().icon(Icon::new(Lucide::Trash)).label(t!("list.bulk.remove").to_string()).on_click(cx.listener(
                         move |this, _, window, cx| this.confirm_remove(ids.clone(), false, window, cx),
                     )).pressable("bulk-remove"))
                     .child(div().w_px().h(dp(16.)).bg(theme.border))
-                    .child(Button::new("bulk-clear").ghost().small().icon(Icon::new(Lucide::X)).tooltip("Clear selection  Esc").on_click(cx.listener(
+                    .child(Button::new("bulk-clear").ghost().small().icon(Icon::new(Lucide::X)).tooltip(format!("{}  Esc", t!("list.bulk.clear"))).on_click(cx.listener(
                         |this, _, _, cx| {
                             this.selected.clear();
                             cx.notify();
@@ -466,4 +469,27 @@ impl AppView {
         self.rebuild_rows(cx);
         cx.notify();
     }
+}
+
+/// Splits a translated sentence at its key placeholders (`%{paste}`…) and
+/// draws each key as a shortcut pill, so every language can put them where
+/// its word order needs them.
+fn with_keys(template: &str, keys: &[(&str, &str)], cx: &App) -> Vec<AnyElement> {
+    let mut out = vec![];
+    let mut rest = template;
+    loop {
+        let next = keys.iter().filter_map(|(ph, k)| rest.find(ph).map(|at| (at, *ph, *k))).min_by_key(|(at, _, _)| *at);
+        let Some((at, ph, key)) = next else { break };
+        let text = rest[..at].trim();
+        if !text.is_empty() {
+            out.push(div().child(text.to_string()).into_any_element());
+        }
+        out.push(kbd(key, cx).into_any_element());
+        rest = &rest[at + ph.len()..];
+    }
+    let text = rest.trim();
+    if !text.is_empty() {
+        out.push(div().child(text.to_string()).into_any_element());
+    }
+    out
 }

@@ -227,6 +227,10 @@ fn main() {
         cx.activate(true);
     });
     app.run(move |cx| {
+        // Before any window or notification. Windows drops every system
+        // notification from an unpackaged app without an AppUserModelID, and
+        // Linux shows this name on them.
+        cx.set_app_identity("dev.yadm.app", "YADM");
         gpui_kit::init(cx);
         ui::kit::set_ui_scale(settings.ui_scale);
         theme::init(settings.theme, cx);

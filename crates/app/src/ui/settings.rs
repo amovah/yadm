@@ -2,6 +2,8 @@
 //! search box, and one page per section in the inset panel.
 
 use super::kit::{section_label, window_drag_area};
+use rust_i18n::t;
+use std::borrow::Cow;
 use crate::actions::{CloseOverlay, FocusSearch};
 use crate::store::AppStore;
 use gpui_kit::assets::IconName as Lucide;
@@ -42,20 +44,31 @@ pub struct SetBrowserAction {
     pub action: String,
 }
 
+/// (action, key stored in the action, translation key of its label).
 const BROWSER_ACTIONS: [(BrowserAction, &str, &str); 3] = [
-    (BrowserAction::Ask, "ask", "Ask me"),
-    (BrowserAction::Now, "now", "Download now"),
-    (BrowserAction::Later, "later", "Add to queue"),
+    (BrowserAction::Ask, "ask", "settings.browser.action.ask"),
+    (BrowserAction::Now, "now", "settings.browser.action.now"),
+    (BrowserAction::Later, "later", "settings.browser.action.later"),
 ];
 
+/// (quality key, translation key of its label).
 const QUALITIES: [(&str, &str); 6] = [
-    ("best", "Best available"),
-    ("2160", "Up to 4K"),
-    ("1080", "Up to 1080p"),
-    ("720", "Up to 720p"),
-    ("480", "Up to 480p"),
-    ("audio", "Audio only"),
+    ("best", "settings.video.quality_option.best"),
+    ("2160", "settings.video.quality_option.2160"),
+    ("1080", "settings.video.quality_option.1080"),
+    ("720", "settings.video.quality_option.720"),
+    ("480", "settings.video.quality_option.480"),
+    ("audio", "settings.video.quality_option.audio"),
 ];
+
+/// Label of a schedule rule's action.
+fn rule_action_label(action: ScheduleAction) -> Cow<'static, str> {
+    match action {
+        ScheduleAction::Limit { .. } => t!("settings.schedule.action.limit"),
+        ScheduleAction::Pause => t!("settings.schedule.action.pause"),
+        ScheduleAction::DownloadOnly => t!("settings.schedule.action.window"),
+    }
+}
 
 const COOKIE_BROWSERS: [(&str, &str); 7] = [
     ("chrome", "Chrome"),
@@ -87,51 +100,68 @@ pub enum Section {
 }
 
 impl Section {
-    /// Sidebar groups, in order.
+    /// Sidebar groups, in order (translation key of the heading, sections).
     const GROUPS: [(&'static str, &'static [Section]); 4] = [
-        ("Preferences", &[Section::General, Section::Folders, Section::Appearance]),
-        ("Transfers", &[Section::Connections, Section::Bandwidth, Section::Schedule]),
-        ("Integrations", &[Section::Browser, Section::Clipboard, Section::Video]),
-        ("System", &[Section::Advanced]),
+        ("settings.group.preferences", &[Section::General, Section::Folders, Section::Appearance]),
+        ("settings.group.transfers", &[Section::Connections, Section::Bandwidth, Section::Schedule]),
+        ("settings.group.integrations", &[Section::Browser, Section::Clipboard, Section::Video]),
+        ("settings.group.system", &[Section::Advanced]),
     ];
 
     fn all() -> impl Iterator<Item = Section> {
         Self::GROUPS.iter().flat_map(|(_, s)| s.iter().copied())
     }
 
-    fn label(self) -> &'static str {
+    /// Stable, untranslated name for element ids.
+    fn key(self) -> &'static str {
         match self {
-            Section::General => "General",
-            Section::Folders => "Folders",
-            Section::Appearance => "Appearance",
-            Section::Connections => "Connections",
-            Section::Bandwidth => "Bandwidth",
-            Section::Schedule => "Schedule",
-            Section::Browser => "Browser",
-            Section::Clipboard => "Clipboard",
-            Section::Video => "Video",
-            Section::Advanced => "Advanced",
+            Section::General => "general",
+            Section::Folders => "folders",
+            Section::Appearance => "appearance",
+            Section::Connections => "connections",
+            Section::Bandwidth => "bandwidth",
+            Section::Schedule => "schedule",
+            Section::Browser => "browser",
+            Section::Clipboard => "clipboard",
+            Section::Video => "video",
+            Section::Advanced => "advanced",
         }
     }
 
-    fn blurb(self) -> &'static str {
+    fn label(self) -> String {
         match self {
-            Section::General => "How YADM behaves",
-            Section::Folders => "Where downloads are saved, per kind of file",
+            Section::General => t!("settings.section.general"),
+            Section::Folders => t!("settings.section.folders"),
+            Section::Appearance => t!("settings.section.appearance"),
+            Section::Connections => t!("settings.section.connections"),
+            Section::Bandwidth => t!("settings.section.bandwidth"),
+            Section::Schedule => t!("settings.section.schedule"),
+            Section::Browser => t!("settings.section.browser"),
+            Section::Clipboard => t!("settings.section.clipboard"),
+            Section::Video => t!("settings.section.video"),
+            Section::Advanced => t!("settings.section.advanced"),
+        }
+        .into_owned()
+    }
+
+    fn blurb(self) -> Cow<'static, str> {
+        match self {
+            Section::General => t!("settings.blurb.general"),
+            Section::Folders => t!("settings.blurb.folders"),
             Section::Appearance => if crate::platform::IS_MAC {
-                "Theme and menu bar presence"
+                t!("settings.blurb.appearance_mac")
             } else if crate::platform::HAS_TRAY {
-                "Theme and system tray presence"
+                t!("settings.blurb.appearance_tray")
             } else {
-                "Theme"
+                t!("settings.blurb.appearance")
             },
-            Section::Connections => "How many transfers run and how they connect",
-            Section::Bandwidth => "Speed limits and seeding",
-            Section::Schedule => "Limit or pause downloads at certain times",
-            Section::Browser => "Catch downloads from your browser",
-            Section::Clipboard => "Pick up links you copy",
-            Section::Video => "Download from YouTube and other video sites with yt-dlp",
-            Section::Advanced => "Engine options and files",
+            Section::Connections => t!("settings.blurb.connections"),
+            Section::Bandwidth => t!("settings.blurb.bandwidth"),
+            Section::Schedule => t!("settings.blurb.schedule"),
+            Section::Browser => t!("settings.blurb.browser"),
+            Section::Clipboard => t!("settings.blurb.clipboard"),
+            Section::Video => t!("settings.blurb.video"),
+            Section::Advanced => t!("settings.blurb.advanced"),
         }
     }
 
@@ -215,19 +245,19 @@ impl SettingsView {
         let max_concurrent = input(s.max_concurrent.to_string(), "1", window, cx, &mut subs);
         let split = input(s.split.to_string(), "8", window, cx, &mut subs);
         let per_server = input(s.max_connections_per_server.to_string(), "8", window, cx, &mut subs);
-        let user_agent = input(s.user_agent.clone(), "aria2 default", window, cx, &mut subs);
+        let user_agent = input(s.user_agent.clone(), &t!("settings.placeholder.aria2_default"), window, cx, &mut subs);
         let proxy = input(s.proxy.clone(), "http://user:pass@host:port", window, cx, &mut subs);
-        let max_down = input(rate_text(s.max_download_limit), "Unlimited", window, cx, &mut subs);
-        let max_up = input(rate_text(s.max_upload_limit), "Unlimited", window, cx, &mut subs);
+        let max_down = input(rate_text(s.max_download_limit), &t!("settings.placeholder.unlimited"), window, cx, &mut subs);
+        let max_up = input(rate_text(s.max_upload_limit), &t!("settings.placeholder.unlimited"), window, cx, &mut subs);
         let seed_ratio = input(format!("{:.1}", s.seed_ratio), "1.0", window, cx, &mut subs);
         let port = input(s.bridge.port.to_string(), "17863", window, cx, &mut subs);
         let path_text = |p: &Option<std::path::PathBuf>| p.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
-        let ytdlp_path = input(path_text(&s.video.ytdlp_path), "Automatic", window, cx, &mut subs);
-        let ffmpeg_path = input(path_text(&s.video.ffmpeg_path), "Automatic", window, cx, &mut subs);
-        let deno_path = input(path_text(&s.video.deno_path), "Automatic", window, cx, &mut subs);
+        let ytdlp_path = input(path_text(&s.video.ytdlp_path), &t!("settings.placeholder.automatic"), window, cx, &mut subs);
+        let ffmpeg_path = input(path_text(&s.video.ffmpeg_path), &t!("settings.placeholder.automatic"), window, cx, &mut subs);
+        let deno_path = input(path_text(&s.video.deno_path), &t!("settings.placeholder.automatic"), window, cx, &mut subs);
         let video_max = input(s.video.max_concurrent.to_string(), "2", window, cx, &mut subs);
         let raw: String = s.aria2_options.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
-        let aria2_options = cx.new(|cx| TextareaState::new(window, cx).placeholder("key=value, one per line").default_value(raw));
+        let aria2_options = cx.new(|cx| TextareaState::new(window, cx).placeholder(t!("settings.placeholder.aria2_options")).default_value(raw));
         subs.push(cx.subscribe_in(&aria2_options, window, |this, _, ev, window, cx| {
             if matches!(ev, InputEvent::Blur) {
                 this.commit(window, cx);
@@ -254,7 +284,7 @@ impl SettingsView {
             }
             cx.notify();
         }));
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search settings…"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("settings.placeholder.search")));
         subs.push(cx.subscribe_in(&search, window, |this, state, ev, _, cx| {
             if matches!(ev, InputEvent::Change) {
                 this.query = state.read(cx).value().trim().to_lowercase();
@@ -324,10 +354,10 @@ impl SettingsView {
                 ScheduleAction::Limit { down, .. } => rate_text(down),
                 _ => String::new(),
             };
-            let (name, a) = mk(rule.name.clone(), "Rule name", window, cx);
+            let (name, a) = mk(rule.name.clone(), &t!("settings.placeholder.rule_name"), window, cx);
             let (start, b) = mk(rule.start.clone(), "09:00", window, cx);
             let (end, c) = mk(rule.end.clone(), "17:00", window, cx);
-            let (limit, d) = mk(limit, "e.g. 500K", window, cx);
+            let (limit, d) = mk(limit, &t!("settings.placeholder.rule_limit"), window, cx);
             self._subs.extend([a, b, c, d]);
             self.rules.push(RuleRow { id: rule.id.clone(), name, start, end, limit });
         }
@@ -345,18 +375,18 @@ impl SettingsView {
             match Self::val(e, cx).parse::<u32>() {
                 Ok(v) if (min..=max).contains(&v) => Some(v),
                 _ => {
-                    errors.push(format!("{label} must be between {min} and {max}"));
+                    errors.push(t!("settings.error.range", label = label, min = min, max = max).into_owned());
                     None
                 }
             }
         };
-        if let Some(v) = num(&self.max_concurrent, "Concurrent downloads", 1, 50, &mut errors) {
+        if let Some(v) = num(&self.max_concurrent, &t!("settings.connections.concurrent"), 1, 50, &mut errors) {
             s.max_concurrent = v;
         }
-        if let Some(v) = num(&self.split, "Connections per download", 1, 64, &mut errors) {
+        if let Some(v) = num(&self.split, &t!("settings.connections.split"), 1, 64, &mut errors) {
             s.split = v;
         }
-        if let Some(v) = num(&self.per_server, "Connections per server", 1, 16, &mut errors) {
+        if let Some(v) = num(&self.per_server, &t!("settings.connections.per_server"), 1, 16, &mut errors) {
             s.max_connections_per_server = v;
         }
         let rate = |e: &Entity<InputState>, label: &str, errors: &mut Vec<String>| -> Option<u64> {
@@ -366,25 +396,25 @@ impl SettingsView {
             }
             let r = format::parse_rate(&t);
             if r.is_none() {
-                errors.push(format!("{label} should look like 500K or 2M"));
+                errors.push(t!("settings.error.rate", label = label).into_owned());
             }
             r
         };
-        if let Some(v) = rate(&self.max_down, "Download limit", &mut errors) {
+        if let Some(v) = rate(&self.max_down, &t!("settings.bandwidth.down"), &mut errors) {
             s.max_download_limit = v;
         }
-        if let Some(v) = rate(&self.max_up, "Upload limit", &mut errors) {
+        if let Some(v) = rate(&self.max_up, &t!("settings.bandwidth.up"), &mut errors) {
             s.max_upload_limit = v;
         }
         match Self::val(&self.seed_ratio, cx).parse::<f32>() {
             Ok(v) if v >= 0.0 => s.seed_ratio = v,
-            _ => errors.push("Seed ratio must be a number like 1.0".into()),
+            _ => errors.push(t!("settings.error.seed_ratio").into_owned()),
         }
         match Self::val(&self.port, cx).parse::<u16>() {
             Ok(v) if v >= 1024 => s.bridge.port = v,
-            _ => errors.push("Port must be between 1024 and 65535".into()),
+            _ => errors.push(t!("settings.error.port").into_owned()),
         }
-        if let Some(v) = num(&self.video_max, "Video downloads at once", 1, 10, &mut errors) {
+        if let Some(v) = num(&self.video_max, &t!("settings.video.max"), 1, 10, &mut errors) {
             s.video.max_concurrent = v;
         }
         for (field, input, name) in [
@@ -398,7 +428,7 @@ impl SettingsView {
             } else if std::path::Path::new(&t).is_file() {
                 *field = Some(t.into());
             } else {
-                errors.push(format!("No {name} program at “{t}”"));
+                errors.push(t!("settings.error.no_program", name = name, path = t).into_owned());
             }
         }
         s.user_agent = Self::val(&self.user_agent, cx);
@@ -422,7 +452,7 @@ impl SettingsView {
                 if chrono::NaiveTime::parse_from_str(&t, "%H:%M").is_ok() {
                     *field = t;
                 } else {
-                    errors.push(format!("“{t}” isn't a time like 09:30"));
+                    errors.push(t!("settings.error.time", time = t).into_owned());
                 }
             }
             if let ScheduleAction::Limit { down, .. } = &mut rule.action {
@@ -449,7 +479,7 @@ impl SettingsView {
 
     /// Asks for a folder and stores it with `set`.
     fn pick_dir(&mut self, window: &mut Window, cx: &mut Context<Self>, set: impl FnOnce(&mut Settings, std::path::PathBuf) + 'static) {
-        let rx = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some("Use folder".into()) });
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some(t!("settings.folders.use_folder").into()) });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await
                 && let Some(p) = paths.into_iter().next()
@@ -506,9 +536,17 @@ impl SettingsView {
         let theme = cx.theme().clone();
         let Some(row) = self.rules.iter().find(|r| r.id == rule.id) else { return div().into_any_element() };
         let id = rule.id.clone();
-        let days = ["M", "T", "W", "T", "F", "S", "S"];
+        let days = [
+            t!("settings.schedule.day.mon"),
+            t!("settings.schedule.day.tue"),
+            t!("settings.schedule.day.wed"),
+            t!("settings.schedule.day.thu"),
+            t!("settings.schedule.day.fri"),
+            t!("settings.schedule.day.sat"),
+            t!("settings.schedule.day.sun"),
+        ];
         let action = rule.action;
-        let kind_label = action.label();
+        let kind_label = rule_action_label(action);
         let menu_id = id.clone();
         v_flex()
             .px_4()
@@ -537,9 +575,9 @@ impl SettingsView {
                             .label(kind_label)
                             .dropdown_menu(move |menu, _, _| {
                                 let mk = |k: &str| Box::new(SetRuleAction { id: menu_id.clone(), kind: k.into() });
-                                menu.menu_with_check("Limit speed", matches!(action, ScheduleAction::Limit { .. }), mk("limit"))
-                                    .menu_with_check("Pause all", action == ScheduleAction::Pause, mk("pause"))
-                                    .menu_with_check("Download only in this window", action == ScheduleAction::DownloadOnly, mk("window"))
+                                menu.menu_with_check(t!("settings.schedule.action.limit"), matches!(action, ScheduleAction::Limit { .. }), mk("limit"))
+                                    .menu_with_check(t!("settings.schedule.action.pause"), action == ScheduleAction::Pause, mk("pause"))
+                                    .menu_with_check(t!("settings.schedule.action.window_long"), action == ScheduleAction::DownloadOnly, mk("window"))
                             }).pressable(ElementId::Name(format!("rule-kind-{id}").into())),
                     )
                     .child(Button::new(ElementId::Name(format!("rule-del-{id}").into())).ghost().small().icon(Icon::new(Lucide::Trash)).on_click(
@@ -556,8 +594,8 @@ impl SettingsView {
                 h_flex()
                     .gap_2()
                     .child(ButtonGroup::new(ElementId::Name(format!("rule-days-{id}").into())).small().outline().multiple(true).children(
-                        days.iter().enumerate().map(|(i, d)| {
-                            Button::new(ElementId::Name(format!("rule-day-{id}-{i}").into())).label(*d).selected(rule.days[i])
+                        days.into_iter().enumerate().map(|(i, d)| {
+                            Button::new(ElementId::Name(format!("rule-day-{id}-{i}").into())).label(d).selected(rule.days[i])
                         }),
                     ).on_click(cx.listener({
                         let id = id.clone();
@@ -571,10 +609,10 @@ impl SettingsView {
                         }
                     })))
                     .child(div().w(dp(72.)).child(Input::new(&row.start).small()))
-                    .child(div().text_color(theme.muted_foreground).child("to"))
+                    .child(div().text_color(theme.muted_foreground).child(t!("settings.schedule.to")))
                     .child(div().w(dp(72.)).child(Input::new(&row.end).small()))
                     .when(matches!(action, ScheduleAction::Limit { .. }), |this| {
-                        this.child(div().text_color(theme.muted_foreground).child("max"))
+                        this.child(div().text_color(theme.muted_foreground).child(t!("settings.schedule.max")))
                             .child(div().w(dp(100.)).child(Input::new(&row.limit).small()))
                     }),
             )
@@ -594,22 +632,22 @@ impl SettingsView {
                 let dir = crate::platform::tilde_path(&s.download_dir);
                 let mut rows = vec![
                     Self::row(
-                        "Download folder",
+                        &t!("settings.folders.download_dir"),
                         Some(&dir),
                         "location path directory save",
                         Button::new("pick-download-dir")
                             .small()
-                            .label("Change…")
+                            .label(t!("settings.folders.change"))
                             .on_click(cx.listener(|this, _, window, cx| this.pick_dir(window, cx, |s, p| s.download_dir = p)))
                             .pressable("pick-download-dir"),
                         cx,
                     ),
-                    Self::row("Save in category folders", Some("Video, Audio, Documents… inside the download folder"), "organize sort store subfolder", self.switch("category-folders", s.category_folders, cx, |s, v| s.category_folders = v), cx),
+                    Self::row(&t!("settings.folders.category_folders"), Some(&t!("settings.folders.category_folders_desc")), "organize sort store subfolder", self.switch("category-folders", s.category_folders, cx, |s, v| s.category_folders = v), cx),
                 ];
                 for c in Category::ALL {
                     let custom = s.category_dirs.contains_key(&c);
                     let path = crate::platform::tilde_path(&s.dir_for(c));
-                    let description = if custom { path } else { format!("{path} (default)") };
+                    let description = if custom { path } else { t!("settings.folders.default_path", path = path).into_owned() };
                     let change_id = ElementId::Name(format!("pick-dir-{}", c.as_str()).into());
                     let reset_id = ElementId::Name(format!("reset-dir-{}", c.as_str()).into());
                     let control = h_flex()
@@ -619,7 +657,7 @@ impl SettingsView {
                                 Button::new(reset_id.clone())
                                     .ghost()
                                     .small()
-                                    .label("Reset")
+                                    .label(t!("settings.folders.reset"))
                                     .on_click(cx.listener(move |this, _, window, cx| this.edit(window, cx, |s| {
                                         s.category_dirs.remove(&c);
                                     })))
@@ -629,7 +667,7 @@ impl SettingsView {
                         .child(
                             Button::new(change_id.clone())
                                 .small()
-                                .label("Change…")
+                                .label(t!("settings.folders.change"))
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.pick_dir(window, cx, move |s, p| {
                                         s.category_dirs.insert(c, p);
@@ -638,37 +676,37 @@ impl SettingsView {
                                 .pressable(change_id),
                         );
                     let keywords = format!("folder location path directory {} category", c.as_str());
-                    rows.push(Self::row(c.label(), Some(&description), &keywords, control, cx));
+                    rows.push(Self::row(&c.label(), Some(&description), &keywords, control, cx));
                 }
                 rows
             }
             Section::General => {
                 let mut rows = vec![
                     Self::row(
-                        "Notify when downloads are added",
-                        Some("From the app or the browser"),
+                        &t!("settings.general.notify_add"),
+                        Some(&t!("settings.general.notify_add_desc")),
                         "notification alert system add added queue browser",
                         self.switch("notify-add", s.notify_on_add, cx, |s, v| s.notify_on_add = v),
                         cx,
                     ),
                     Self::row(
-                        "Notify when downloads start",
+                        &t!("settings.general.notify_start"),
                         None,
                         "notification alert system start started downloading",
                         self.switch("notify-start", s.notify_on_start, cx, |s, v| s.notify_on_start = v),
                         cx,
                     ),
-                    Self::row("Notify when downloads finish", None, "notification alert system complete", self.switch("notify", s.notify_on_complete, cx, |s, v| s.notify_on_complete = v), cx),
+                    Self::row(&t!("settings.general.notify_complete"), None, "notification alert system complete", self.switch("notify", s.notify_on_complete, cx, |s, v| s.notify_on_complete = v), cx),
                 ];
                 // Without a tray there's no way back to a closed window, so closing quits.
                 if crate::platform::HAS_TRAY {
-                    rows.push(Self::row("Keep running when the window closes", None, "background quit close tray", self.switch("close-to-tray", s.close_to_tray, cx, |s, v| s.close_to_tray = v), cx));
+                    rows.push(Self::row(&t!("settings.general.close_to_tray"), None, "background quit close tray", self.switch("close-to-tray", s.close_to_tray, cx, |s, v| s.close_to_tray = v), cx));
                 }
                 if crate::platform::HAS_AUTOSTART {
                     let description = if crate::platform::IS_MAC {
-                        "Starts in the background; the menu bar icon or Dock opens the window"
+                        t!("settings.general.login_desc_mac")
                     } else {
-                        "Starts in the background in the system tray"
+                        t!("settings.general.login_desc_tray")
                     };
                     // Change the OS login item first; the switch only flips if that worked.
                     let login = Switch::new("launch-at-login").checked(s.launch_at_login).on_change(cx.listener(|this, v: &bool, window, cx| {
@@ -676,12 +714,12 @@ impl SettingsView {
                         match crate::autostart::set(v) {
                             Ok(()) => this.edit(window, cx, |s| s.launch_at_login = v),
                             Err(e) => {
-                                this.error = Some(format!("Couldn't change the login item: {e:#}"));
+                                this.error = Some(t!("settings.error.login_item", error = format!("{e:#}")).into_owned());
                                 cx.notify();
                             }
                         }
                     }));
-                    rows.push(Self::row("Open at login", Some(description), "startup boot login autostart launch", login, cx));
+                    rows.push(Self::row(&t!("settings.general.login"), Some(&description), "startup boot login autostart launch", login, cx));
                 }
                 rows
             }
@@ -689,9 +727,9 @@ impl SettingsView {
                 let theme_picker = ButtonGroup::new("theme-pref")
                     .small()
                     .outline()
-                    .child(Button::new("theme-system").icon(Icon::new(Lucide::Monitor)).label("System").selected(s.theme == ThemePref::System))
-                    .child(Button::new("theme-light").icon(Icon::new(Lucide::Sun)).label("Light").selected(s.theme == ThemePref::Light))
-                    .child(Button::new("theme-dark").icon(Icon::new(Lucide::Moon)).label("Dark").selected(s.theme == ThemePref::Dark))
+                    .child(Button::new("theme-system").icon(Icon::new(Lucide::Monitor)).label(t!("settings.appearance.theme_system")).selected(s.theme == ThemePref::System))
+                    .child(Button::new("theme-light").icon(Icon::new(Lucide::Sun)).label(t!("settings.appearance.theme_light")).selected(s.theme == ThemePref::Light))
+                    .child(Button::new("theme-dark").icon(Icon::new(Lucide::Moon)).label(t!("settings.appearance.theme_dark")).selected(s.theme == ThemePref::Dark))
                     .on_click(cx.listener(|this, ix: &Vec<usize>, window, cx| {
                         let pref = match ix.first() {
                             Some(1) => ThemePref::Light,
@@ -705,50 +743,51 @@ impl SettingsView {
                     .iter()
                     .enumerate()
                     .fold(ButtonGroup::new("ui-scale").small().outline(), |group, (i, (v, label))| {
-                        group.child(Button::new(("ui-scale", i)).label(*label).selected(s.ui_scale == *v))
+                        let label = if v.is_none() { t!("settings.appearance.size_auto").into_owned() } else { label.to_string() };
+                        group.child(Button::new(("ui-scale", i)).label(label).selected(s.ui_scale == *v))
                     })
                     .on_click(cx.listener(|this, ix: &Vec<usize>, window, cx| {
                         let v = ix.first().and_then(|i| SIZES.get(*i)).and_then(|(v, _)| *v);
                         this.edit(window, cx, |s| s.ui_scale = v);
                     }));
-                let auto = format!("Auto follows the system ({:.0}%)", crate::platform::system_ui_scale() * 100.);
+                let auto = t!("settings.appearance.size_desc", percent = format!("{:.0}", crate::platform::system_ui_scale() * 100.)).into_owned();
                 let mut rows = vec![
-                    Self::row("Theme", Some("Follow the system, or always light or dark"), "appearance dark mode light mode color", theme_picker, cx),
-                    Self::row("Interface size", Some(&auto), "scale zoom font text size bigger smaller dpi", size_picker, cx),
+                    Self::row(&t!("settings.appearance.theme"), Some(&t!("settings.appearance.theme_desc")), "appearance dark mode light mode color", theme_picker, cx),
+                    Self::row(&t!("settings.appearance.size"), Some(&auto), "scale zoom font text size bigger smaller dpi", size_picker, cx),
                 ];
                 if crate::platform::HAS_TRAY {
-                    rows.push(Self::row(if crate::platform::IS_MAC { "Show in menu bar" } else { "Show in system tray" }, Some("Live speed and quick controls"), "tray status icon", self.switch("show-tray", s.show_tray, cx, |s, v| s.show_tray = v), cx));
+                    rows.push(Self::row(&if crate::platform::IS_MAC { t!("settings.appearance.tray_mac") } else { t!("settings.appearance.tray") }, Some(&t!("settings.appearance.tray_desc")), "tray status icon", self.switch("show-tray", s.show_tray, cx, |s, v| s.show_tray = v), cx));
                 }
                 rows
             }
             Section::Connections => vec![
-                Self::row("Concurrent downloads", Some("How many downloads run at once; the rest wait in the queue"), "parallel simultaneous max", narrow(&self.max_concurrent), cx),
-                Self::row("Connections per download", Some("Splits a file into this many segments"), "split segments threads", narrow(&self.split), cx),
-                Self::row("Connections per server", None, "max host", narrow(&self.per_server), cx),
-                Self::row("User agent", None, "browser header ua", wide(&self.user_agent), cx),
-                Self::row("Proxy", Some("Used for every protocol"), "http socks network", wide(&self.proxy), cx),
+                Self::row(&t!("settings.connections.concurrent"), Some(&t!("settings.connections.concurrent_desc")), "parallel simultaneous max", narrow(&self.max_concurrent), cx),
+                Self::row(&t!("settings.connections.split"), Some(&t!("settings.connections.split_desc")), "split segments threads", narrow(&self.split), cx),
+                Self::row(&t!("settings.connections.per_server"), None, "max host", narrow(&self.per_server), cx),
+                Self::row(&t!("settings.connections.user_agent"), None, "browser header ua", wide(&self.user_agent), cx),
+                Self::row(&t!("settings.connections.proxy"), Some(&t!("settings.connections.proxy_desc")), "http socks network", wide(&self.proxy), cx),
             ],
             Section::Bandwidth => vec![
-                Self::row("Download limit", Some("Empty for unlimited · 500K, 2M"), "speed rate throttle cap", narrow(&self.max_down), cx),
-                Self::row("Upload limit", Some("Applies to torrents"), "speed rate throttle cap", narrow(&self.max_up), cx),
-                Self::row("Seed ratio", Some("Stop seeding at this upload/download ratio"), "torrent bittorrent", narrow(&self.seed_ratio), cx),
+                Self::row(&t!("settings.bandwidth.down"), Some(&t!("settings.bandwidth.down_desc")), "speed rate throttle cap", narrow(&self.max_down), cx),
+                Self::row(&t!("settings.bandwidth.up"), Some(&t!("settings.bandwidth.up_desc")), "speed rate throttle cap", narrow(&self.max_up), cx),
+                Self::row(&t!("settings.bandwidth.seed_ratio"), Some(&t!("settings.bandwidth.seed_ratio_desc")), "torrent bittorrent", narrow(&self.seed_ratio), cx),
             ],
             Section::Schedule => {
                 let mut rows: Vec<Entry> = s
                     .schedule
                     .iter()
                     .map(|r| Entry {
-                        haystack: format!("{} schedule rule time {}", r.name, r.action.label()).to_lowercase(),
+                        haystack: format!("{} {} schedule rule time {}", r.name, rule_action_label(r.action), r.action.label()).to_lowercase(),
                         el: self.render_rule(r, cx),
                     })
                     .collect();
                 rows.push(Entry {
-                    haystack: "add rule schedule time limit pause window".into(),
+                    haystack: format!("{} add rule schedule time limit pause window", t!("settings.schedule.add_rule")).to_lowercase(),
                     el: h_flex()
                         .px_4()
                         .py_2()
-                        .child(Button::new("add-rule").ghost().small().icon(Icon::new(Lucide::Plus)).label("Add rule").on_click(cx.listener(|this, _, window, cx| {
-                            this.edit(window, cx, |s| s.schedule.push(ScheduleRule::new("Work hours", ScheduleAction::Limit { down: 512 * 1024, up: 0 })));
+                        .child(Button::new("add-rule").ghost().small().icon(Icon::new(Lucide::Plus)).label(t!("settings.schedule.add_rule")).on_click(cx.listener(|this, _, window, cx| {
+                            this.edit(window, cx, |s| s.schedule.push(ScheduleRule::new(t!("settings.schedule.default_name").into_owned(), ScheduleAction::Limit { down: 512 * 1024, up: 0 })));
                             this.sync_rules(window, cx);
                         })).pressable("add-rule"))
                         .into_any_element(),
@@ -758,16 +797,16 @@ impl SettingsView {
             Section::Browser => {
                 let token = s.bridge.token.clone();
                 let on_download = s.bridge.on_download;
-                let on_download_label = BROWSER_ACTIONS.iter().find(|(a, ..)| *a == on_download).map_or("Ask me", |(.., l)| *l);
+                let on_download_label = t!(BROWSER_ACTIONS.iter().find(|(a, ..)| *a == on_download).map_or("settings.browser.action.ask", |(.., l)| *l));
                 let ext_dir = crate::platform::extension_dir();
                 vec![
-                    Self::row("Catch browser downloads", Some("Requires the YADM browser extension"), "bridge chrome firefox intercept", self.switch("bridge", s.bridge.enabled, cx, |s, v| s.bridge.enabled = v), cx),
+                    Self::row(&t!("settings.browser.catch"), Some(&t!("settings.browser.catch_desc")), "bridge chrome firefox intercept", self.switch("bridge", s.bridge.enabled, cx, |s, v| s.bridge.enabled = v), cx),
                     Self::row(
-                        "When the browser sends a download",
-                        Some(match on_download {
-                            BrowserAction::Ask => "Shows the New download dialog",
-                            BrowserAction::Now => "Starts in the background; the browser tells you when it's done",
-                            BrowserAction::Later => "Waits in the queue and starts when a slot is free",
+                        &t!("settings.browser.on_download"),
+                        Some(&match on_download {
+                            BrowserAction::Ask => t!("settings.browser.on_download_ask"),
+                            BrowserAction::Now => t!("settings.browser.on_download_now"),
+                            BrowserAction::Later => t!("settings.browser.on_download_later"),
                         }),
                         "auto start confirm ask now later queue background silent quick",
                         Button::new("bridge-action")
@@ -775,41 +814,41 @@ impl SettingsView {
                             .label(on_download_label)
                             .dropdown_menu(move |menu, _, _| {
                                 BROWSER_ACTIONS.iter().fold(menu, |menu, (a, key, label)| {
-                                    menu.menu_with_check(*label, on_download == *a, Box::new(SetBrowserAction { action: (*key).into() }))
+                                    menu.menu_with_check(t!(*label), on_download == *a, Box::new(SetBrowserAction { action: (*key).into() }))
                                 })
                             })
                             .pressable("bridge-action"),
                         cx,
                     ),
-                    Self::row("Port", None, "bridge extension network", narrow(&self.port), cx),
+                    Self::row(&t!("settings.browser.port"), None, "bridge extension network", narrow(&self.port), cx),
                     Self::row(
-                        "Pairing token",
-                        Some("Extensions connect on their own once you allow them. A new token disconnects them all"),
+                        &t!("settings.browser.token"),
+                        Some(&t!("settings.browser.token_desc")),
                         "extension secret key",
                         h_flex()
                             .gap_1()
                             .child(div().px_2().py_1().rounded(dp(4.)).bg(theme.muted).font_family(theme.mono_font_family.clone()).text_xs().child(token.clone()))
-                            .child(Button::new("copy-token").ghost().small().icon(Icon::new(Lucide::Copy)).tooltip("Copy").on_click(move |_, window, cx| {
+                            .child(Button::new("copy-token").ghost().small().icon(Icon::new(Lucide::Copy)).tooltip(t!("settings.browser.copy")).on_click(move |_, window, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(token.clone()));
-                                window.push_notification(Notification::info("Token copied"), cx);
+                                window.push_notification(Notification::info(t!("settings.browser.token_copied")), cx);
                             }).pressable("copy-token"))
-                            .child(Button::new("regen-token").ghost().small().icon(Icon::new(Lucide::RefreshCw)).tooltip("Generate a new token").on_click(
+                            .child(Button::new("regen-token").ghost().small().icon(Icon::new(Lucide::RefreshCw)).tooltip(t!("settings.browser.new_token")).on_click(
                                 cx.listener(|this, _, window, cx| this.edit(window, cx, |s| s.bridge.token = new_token())),
                             ).pressable("regen-token")),
                         cx,
                     ),
                     Self::row(
-                        "Install the extension",
-                        Some("Chrome: chrome://extensions → Developer mode → Load unpacked"),
+                        &t!("settings.browser.install"),
+                        Some(&t!("settings.browser.install_desc")),
                         "chrome setup",
-                        Button::new("reveal-ext").small().label("Show folder").on_click(move |_, _, cx| cx.reveal_path(&ext_dir)).pressable("reveal-ext"),
+                        Button::new("reveal-ext").small().label(t!("settings.browser.show_folder")).on_click(move |_, _, cx| cx.reveal_path(&ext_dir)).pressable("reveal-ext"),
                         cx,
                     ),
                 ]
             }
             Section::Clipboard => vec![Self::row(
-                "Offer to download copied links",
-                Some("Watches the clipboard for links to files and magnets"),
+                &t!("settings.clipboard.monitor"),
+                Some(&t!("settings.clipboard.monitor_desc")),
                 "monitor paste url magnet",
                 self.switch("clipboard", s.clipboard_monitor, cx, |s, v| s.clipboard_monitor = v),
                 cx,
@@ -817,42 +856,42 @@ impl SettingsView {
             Section::Video => {
                 let tools = AppStore::global(cx).read(cx).snapshot().tools.clone();
                 let found = |p: &Option<std::path::PathBuf>, missing: &str| match p {
-                    Some(p) => format!("Using {}", crate::platform::tilde_path(p)),
+                    Some(p) => t!("settings.video.using", path = crate::platform::tilde_path(p)).into_owned(),
                     None => missing.to_string(),
                 };
                 let ytdlp_status = match (&tools.ytdlp, &tools.ytdlp_version) {
                     (Some(p), Some(v)) => format!("{v} · {}", crate::platform::tilde_path(p)),
-                    (p, _) => found(p, "Not found: video downloads are unavailable"),
+                    (p, _) => found(p, &t!("settings.video.ytdlp_missing")),
                 };
-                let ffmpeg_status = found(&tools.ffmpeg, "Not found: up to ~720p on YouTube and no MP3");
-                let deno_status = found(&tools.deno, "Not found: YouTube downloads may fail");
+                let ffmpeg_status = found(&tools.ffmpeg, &t!("settings.video.ffmpeg_missing"));
+                let deno_status = found(&tools.deno, &t!("settings.video.deno_missing"));
                 let quality = s.video.default_quality.clone();
-                let quality_label = QUALITIES.iter().find(|(k, _)| *k == quality).map_or("Up to 1080p", |(_, l)| *l);
+                let quality_label = t!(QUALITIES.iter().find(|(k, _)| *k == quality).map_or("settings.video.quality_option.1080", |(_, l)| *l));
                 let cookies = s.video.cookies_from_browser.clone();
                 let cookies_label = cookies
                     .as_deref()
                     .and_then(|c| COOKIE_BROWSERS.iter().find(|(k, _)| *k == c))
-                    .map_or("Don't use", |(_, l)| *l);
+                    .map_or_else(|| t!("settings.video.cookies_none"), |(_, l)| Cow::Borrowed(*l));
                 let has_ytdlp = tools.ytdlp.is_some();
                 vec![
                     Self::row(
-                        "Default quality",
-                        Some("Preselected when you add a video; you can change it each time"),
+                        &t!("settings.video.quality"),
+                        Some(&t!("settings.video.quality_desc")),
                         "resolution 1080p 4k youtube format",
                         Button::new("video-quality").small().label(quality_label).dropdown_menu(move |menu, _, _| {
                             QUALITIES.iter().fold(menu, |menu, (k, l)| {
-                                menu.menu_with_check(*l, quality == *k, Box::new(SetVideoOption { key: "quality".into(), value: Some((*k).into()) }))
+                                menu.menu_with_check(t!(*l), quality == *k, Box::new(SetVideoOption { key: "quality".into(), value: Some((*k).into()) }))
                             })
                         }).pressable("video-quality"),
                         cx,
                     ),
                     Self::row(
-                        "Use cookies from",
-                        Some("For videos that need you signed in, or are age-restricted"),
+                        &t!("settings.video.cookies"),
+                        Some(&t!("settings.video.cookies_desc")),
                         "login account browser cookies age restricted members",
                         Button::new("video-cookies").small().label(cookies_label).dropdown_menu(move |menu, _, _| {
                             let menu = menu
-                                .menu_with_check("Don't use", cookies.is_none(), Box::new(SetVideoOption { key: "cookies".into(), value: None }))
+                                .menu_with_check(t!("settings.video.cookies_none"), cookies.is_none(), Box::new(SetVideoOption { key: "cookies".into(), value: None }))
                                 .separator();
                             COOKIE_BROWSERS.iter().fold(menu, |menu, (k, l)| {
                                 menu.menu_with_check(*l, cookies.as_deref() == Some(*k), Box::new(SetVideoOption { key: "cookies".into(), value: Some((*k).into()) }))
@@ -860,7 +899,7 @@ impl SettingsView {
                         }).pressable("video-cookies"),
                         cx,
                     ),
-                    Self::row("Video downloads at once", Some("Separate from regular downloads"), "parallel concurrent simultaneous", narrow(&self.video_max), cx),
+                    Self::row(&t!("settings.video.max"), Some(&t!("settings.video.max_desc")), "parallel concurrent simultaneous", narrow(&self.video_max), cx),
                     Self::row(
                         "yt-dlp",
                         Some(&ytdlp_status),
@@ -872,8 +911,8 @@ impl SettingsView {
                                 Button::new("update-ytdlp")
                                     .small()
                                     .icon(Icon::new(Lucide::RefreshCw))
-                                    .label("Update")
-                                    .tooltip("Sites change often; update yt-dlp if downloads start failing")
+                                    .label(t!("settings.video.update"))
+                                    .tooltip(t!("settings.video.update_tooltip"))
                                     .disabled(!has_ytdlp)
                                     .on_click(|_, _, cx| AppStore::global(cx).read(cx).send(yadm_core::Command::UpdateYtdlp))
                                     .pressable("update-ytdlp"),
@@ -889,24 +928,24 @@ impl SettingsView {
                 let log = yadm_core::Paths::system().engine_dir().join("aria2.log");
                 vec![
                     Entry {
-                        haystack: "aria2 options engine global min-split-size advanced".into(),
+                        haystack: format!("{} {} aria2 options engine global min-split-size advanced", t!("settings.advanced.aria2_options"), t!("settings.advanced.aria2_options_desc")).to_lowercase(),
                         el: v_flex()
                             .px_4()
                             .py_3()
                             .gap_2()
-                            .child(div().text_sm().child("aria2 options"))
-                            .child(div().text_xs().text_color(theme.muted_foreground).child("Applied to the engine globally, e.g. min-split-size=4M. RPC options are ignored."))
+                            .child(div().text_sm().child(t!("settings.advanced.aria2_options").into_owned()))
+                            .child(div().text_xs().text_color(theme.muted_foreground).child(t!("settings.advanced.aria2_options_desc").into_owned()))
                             .child(Textarea::new(&self.aria2_options).h(dp(90.)))
                             .into_any_element(),
                     },
                     Self::row(
-                        "Engine files",
+                        &t!("settings.advanced.engine_files"),
                         None,
                         "log data folder debug",
                         h_flex()
                             .gap_1()
-                            .child(Button::new("open-log").small().label("Engine log").on_click(move |_, _, cx| cx.open_with_system(&log)).pressable("open-log"))
-                            .child(Button::new("open-data").small().label("Data folder").on_click(move |_, _, cx| cx.reveal_path(&data_dir)).pressable("open-data")),
+                            .child(Button::new("open-log").small().label(t!("settings.advanced.engine_log")).on_click(move |_, _, cx| cx.open_with_system(&log)).pressable("open-log"))
+                            .child(Button::new("open-data").small().label(t!("settings.advanced.data_folder")).on_click(move |_, _, cx| cx.reveal_path(&data_dir)).pressable("open-data")),
                         cx,
                     ),
                 ]
@@ -948,7 +987,7 @@ impl SettingsView {
             .text_color(theme.muted_foreground)
             .hover(|this| this.bg(theme.sidebar_accent).text_color(theme.foreground))
             .child(Icon::new(Lucide::ChevronLeft).small())
-            .child("Back to app")
+            .child(t!("settings.back").into_owned())
             .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Close)))
             .pressable("settings-back");
 
@@ -969,7 +1008,7 @@ impl SettingsView {
                     .text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.muted_foreground)
-                    .child(label),
+                    .child(t!(label).into_owned()),
             );
             for &section in sections {
                 let hits = if searching { self.match_count(section, cx) } else { 0 };
@@ -977,7 +1016,7 @@ impl SettingsView {
                 let dim = searching && hits == 0;
                 groups = groups.child(
                     h_flex()
-                        .id(ElementId::Name(format!("settings-nav-{}", section.label()).into()))
+                        .id(ElementId::Name(format!("settings-nav-{}", section.key()).into()))
                         .h(dp(30.))
                         .px_2()
                         .gap_2()
@@ -991,7 +1030,7 @@ impl SettingsView {
                         .child(div().flex_1().truncate().child(section.label()))
                         .when(searching && hits > 0, |this| this.child(div().text_xs().text_color(theme.muted_foreground).child(hits.to_string())))
                         .on_click(cx.listener(move |this, _, window, cx| this.select(section, window, cx)))
-                        .pressable(ElementId::Name(format!("settings-nav-{}", section.label()).into())),
+                        .pressable(ElementId::Name(format!("settings-nav-{}", section.key()).into())),
                 );
             }
         }
@@ -1019,7 +1058,7 @@ impl SettingsView {
             let rows = self.matching(section, cx);
             return column
                 .child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child(section.label()))
-                .child(div().mt_1().mb_8().text_sm().text_color(theme.muted_foreground).child(section.blurb()))
+                .child(div().mt_1().mb_8().text_sm().text_color(theme.muted_foreground).child(section.blurb().into_owned()))
                 .child(Self::card(rows, cx));
         }
 
@@ -1027,11 +1066,10 @@ impl SettingsView {
             Section::all().map(|s| (s, self.matching(s, cx))).filter(|(_, rows)| !rows.is_empty()).collect();
         let total: usize = results.iter().map(|(_, r)| r.len()).sum();
         let raw_query = self.search.read(cx).value().trim().to_string();
-        let column = column.child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child("Search")).child(
+        let column = column.child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child(t!("settings.search.title").into_owned())).child(
             div().mt_1().mb_8().text_sm().text_color(theme.muted_foreground).child(match total {
-                0 => format!("No settings match “{raw_query}”"),
-                1 => format!("1 result for “{raw_query}”"),
-                n => format!("{n} results for “{raw_query}”"),
+                0 => t!("settings.search.none", query = raw_query).into_owned(),
+                n => yadm_core::i18n::tn("settings.search.results", n as u64).replace("%{query}", &raw_query),
             }),
         );
         column.child(v_flex().gap_8().children(results.into_iter().map(|(section, rows)| {
@@ -1039,7 +1077,7 @@ impl SettingsView {
                 .gap_2()
                 .child(
                     h_flex()
-                        .id(ElementId::Name(format!("settings-result-{}", section.label()).into()))
+                        .id(ElementId::Name(format!("settings-result-{}", section.key()).into()))
                         .gap_1p5()
                         .cursor_pointer()
                         .child(Icon::new(section.icon()).xsmall().text_color(theme.muted_foreground))

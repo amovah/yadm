@@ -39,6 +39,9 @@ and dark.
 - **Open at login** (optional, off by default): starts in the background from **Settings → General**.
 - **Keyboard first**: almost everything has a shortcut, plus a fuzzy command palette.
 - **Interface size**: follows the system (including GNOME's text scaling on Linux) or 90–150%.
+- **Languages**: English, Spanish, Brazilian Portuguese, German, Russian, Simplified Chinese, Persian and
+  Arabic, picked from the system language, with a mirrored layout for Persian and Arabic. The translations
+  were drafted by machine; corrections from native speakers are welcome in `locales/`.
 
 ## Platforms
 
@@ -87,7 +90,8 @@ Download the archive for your platform from [Releases](https://github.com/amovah
   and run `YADM.exe`. Neither is code-signed, so SmartScreen may warn; click
   **More info → Run anyway**.
 - **Linux** — `tar xzf YADM-<version>-linux-x64.tar.gz` and run `YADM-linux/yadm`. If the
-  bundled `aria2c` is missing, install `aria2` from your package manager.
+  bundled `aria2c` is missing, install `aria2` from your package manager. For Chinese, Persian or
+  Arabic, a font that covers them is needed, e.g. `fonts-noto-cjk` and `fonts-noto-core`.
 
 Video support makes the downloads larger (mostly Deno): roughly 90 MB for macOS and Windows and 100 MB for Linux.
 
@@ -224,6 +228,7 @@ crates/core     domain model, SQLite history, sync loop, scheduler, settings, en
 crates/bridge   localhost HTTP endpoint for the browser extension (token + Origin checked)
 crates/app      the GPUI app: views, Linear theme, tray icon, clipboard monitor, per-OS glue
 themes/         linear.json: Linear Dark / Linear Light for gpui-component
+locales/        UI translations (rust-i18n, every language side by side per key)
 extension/      MV3 extension (Chrome, Edge, Firefox)
 scripts/        build-aria2.sh, build-ffmpeg.sh, fetch-tools.sh, bundle-macos.sh, bundle-windows.ps1, build-linux.sh
 licenses/       licenses of the bundled programs (aria2, yt-dlp, Deno, FFmpeg)
@@ -237,6 +242,11 @@ output, and its `.part` files make them resumable.
 
 Per-OS differences live in `crates/app/src/platform.rs`. All UI sizes go through `ui::kit::dp()` so the
 interface scales as one.
+
+UI text comes from `locales/*.yml` through `t!("key")`, or `yadm_core::i18n::tn("key", n)` for counts, which
+picks the language's plural form. The language follows the OS (`YADM_LOCALE=fa` overrides it for testing);
+`cargo test -p yadm-core i18n` fails if a language is missing a key. Rows use `ui::kit::h_flex()` and the
+`ui::kit::Mirror` helpers (`ps`/`pe`, `text_end`…) so the layout mirrors in right-to-left languages.
 
 ## License
 

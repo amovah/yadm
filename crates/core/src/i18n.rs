@@ -34,8 +34,13 @@ pub fn resolve(os_locale: &str) -> &'static str {
         "pt" => "pt-BR",
         "de" => "de",
         "ru" => "ru",
-        // Traditional Chinese has no translation; Simplified beats English there.
-        "zh" => "zh-CN",
+        // Simplified only: Traditional (zh-Hant, zh-TW, zh-HK…) gets English.
+        "zh" => {
+            let rest: Vec<String> = parts.map(str::to_ascii_lowercase).collect();
+            let simplified = rest.iter().any(|p| p == "hans")
+                || (!rest.iter().any(|p| p == "hant") && rest.iter().all(|p| p == "cn" || p == "sg"));
+            if simplified { "zh-CN" } else { "en" }
+        }
         "fa" => "fa",
         "ar" => "ar",
         _ => "en",
@@ -104,7 +109,11 @@ mod tests {
         assert_eq!(resolve("pt_BR.UTF-8"), "pt-BR");
         assert_eq!(resolve("pt-PT"), "pt-BR");
         assert_eq!(resolve("zh-Hans-CN"), "zh-CN");
-        assert_eq!(resolve("zh_TW"), "zh-CN");
+        assert_eq!(resolve("zh_CN.UTF-8"), "zh-CN");
+        assert_eq!(resolve("zh-SG"), "zh-CN");
+        assert_eq!(resolve("zh"), "zh-CN");
+        assert_eq!(resolve("zh_TW"), "en");
+        assert_eq!(resolve("zh-Hant-HK"), "en");
         assert_eq!(resolve("fa-IR"), "fa");
         assert_eq!(resolve("ar_SA.UTF-8"), "ar");
         assert_eq!(resolve("de"), "de");
@@ -166,6 +175,48 @@ mod tests {
             assert!(missing.is_empty(), "{locale} lacks {missing:?}");
             assert!(extra.is_empty(), "{locale} has unknown keys {extra:?}");
         }
+    }
+
+    /// Each translation uses the same `%{…}` placeholders as English; a
+    /// dropped or misspelled one would show up raw in the UI.
+    #[test]
+    fn placeholders_match() {
+        let backend = _rust_i18n_backend();
+        let vars = |s: &str| -> BTreeSet<String> {
+            s.split("%{").skip(1).filter_map(|p| p.split_once('}')).map(|(v, _)| v.to_string()).collect()
+        };
+        let en: Vec<_> = backend.messages_for_locale("en").unwrap_or_default();
+        let mut bad = Vec::new();
+        for locale in SUPPORTED.into_iter().skip(1) {
+            for (key, en_msg) in &en {
+                let want = vars(en_msg);
+                // Plural forms: compare against English's `other` form, and let
+                // a form leave out `%{n}` ("one file", Arabic "two files").
+                let (base, plural) = match key.rsplit_once('.') {
+                    Some((b, "zero" | "one" | "two" | "few" | "many" | "other")) => (b, true),
+                    _ => (key.as_ref(), false),
+                };
+                let cats: &[&str] = if plural { &["zero", "one", "two", "few", "many", "other"] } else { &[""] };
+                for cat in cats {
+                    let k = if plural { format!("{base}.{cat}") } else { key.to_string() };
+                    let Some(msg) = backend.translate(locale, &k) else { continue };
+                    let mut got = vars(&msg);
+                    if plural {
+                        got.insert("n".into());
+                    }
+                    let mut want = want.clone();
+                    if plural {
+                        want.insert("n".into());
+                    }
+                    if got != want {
+                        bad.push(format!("{locale} {k}: {got:?} vs en {want:?}"));
+                    }
+                }
+            }
+        }
+        bad.sort();
+        bad.dedup();
+        assert!(bad.is_empty(), "placeholder mismatches:\n{}", bad.join("\n"));
     }
 
     /// Every counted message has the `other` form plus the categories its

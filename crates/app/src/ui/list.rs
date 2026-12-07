@@ -178,7 +178,7 @@ impl AppView {
             ))
             .child(div().w(dp(size_w)).flex_shrink_0().text_end().text_xs().text_color(theme.muted_foreground).child(size))
             .child(div().w(dp(130.)).flex_shrink_0().text_end().text_xs().text_color(theme.muted_foreground).child(speed_or_status))
-            .when(fit == Fit::Wide, |this| this.child(div().w(dp(96.)).flex_shrink_0().flex().justify_end().child(chip(d.category.label(), Some(category_icon(d.category)), cx))))
+            .when(fit == Fit::Wide, |this| this.child(h_flex().w(dp(96.)).flex_shrink_0().justify_end().child(chip(d.category.label(), Some(category_icon(d.category)), cx))))
             .when(fit == Fit::Wide, |this| this.child(
                 div()
                     .w(dp(36.))

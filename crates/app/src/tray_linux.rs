@@ -9,6 +9,7 @@ use crate::actions::{NewDownload, PauseAll, Quit, ResumeAll};
 use crate::store::AppStore;
 use crate::tray_glyph::{N, rgba};
 use gpui_kit::*;
+use rust_i18n::t;
 use ksni::blocking::{Handle, TrayMethods as _};
 use ksni::menu::StandardItem;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -84,13 +85,13 @@ impl ksni::Tray for YadmTray {
             .into()
         };
         vec![
-            item("Show YADM", Click::Show),
-            item("New Download…", Click::Add),
+            item(&t!("tray.show"), Click::Show),
+            item(&t!("menu.new_download"), Click::Add),
             ksni::MenuItem::Separator,
-            item("Pause All", Click::Pause),
-            item("Resume All", Click::Resume),
+            item(&t!("menu.pause_all"), Click::Pause),
+            item(&t!("menu.resume_all"), Click::Resume),
             ksni::MenuItem::Separator,
-            item("Quit YADM", Click::Quit),
+            item(&t!("menu.quit"), Click::Quit),
         ]
     }
 }

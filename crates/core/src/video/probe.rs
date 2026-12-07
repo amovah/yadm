@@ -1,6 +1,7 @@
 use super::{Tools, common_args};
 use crate::settings::VideoSettings;
 use anyhow::{Context, Result, bail};
+use rust_i18n::t;
 use serde::Deserialize;
 use yadm_aria2::no_window_std;
 
@@ -77,7 +78,7 @@ pub struct QualityOption {
 
 /// Runs `yt-dlp -J` on `url`. Blocking; call it off the UI thread.
 pub fn probe(tools: &Tools, video: &VideoSettings, proxy: &str, url: &str) -> Result<VideoInfo> {
-    let ytdlp = tools.ytdlp.as_ref().context("yt-dlp was not found")?;
+    let ytdlp = tools.ytdlp.as_ref().with_context(|| t!("core.video.ytdlp_missing"))?;
     let mut cmd = std::process::Command::new(ytdlp);
     no_window_std(&mut cmd);
     cmd.args(common_args(tools, video, proxy))
@@ -85,14 +86,14 @@ pub fn probe(tools: &Tools, video: &VideoSettings, proxy: &str, url: &str) -> Re
         .arg(url);
     let out = cmd
         .output()
-        .with_context(|| format!("failed to run {}", ytdlp.display()))?;
+        .with_context(|| t!("core.video.run_failed", path = ytdlp.display()))?;
     if !out.status.success() {
         bail!("{}", error_message(&String::from_utf8_lossy(&out.stderr)));
     }
     let info: VideoInfo =
-        serde_json::from_slice(&out.stdout).context("yt-dlp returned unexpected output")?;
+        serde_json::from_slice(&out.stdout).with_context(|| t!("core.video.bad_output"))?;
     if info.kind.as_deref() == Some("playlist") {
-        bail!("Playlists aren't supported yet; open a single video instead");
+        bail!("{}", t!("core.video.playlist"));
     }
     Ok(info)
 }
@@ -106,12 +107,14 @@ pub(crate) fn error_message(stderr: &str) -> String {
         .find(|l| l.starts_with("ERROR:"))
         .or(lines.last())
         .copied()
-        .unwrap_or("yt-dlp failed");
+        .unwrap_or_default();
+    if line.is_empty() {
+        return t!("core.video.ytdlp_failed").into_owned();
+    }
     let msg = line.strip_prefix("ERROR:").unwrap_or(line).trim();
     // yt-dlp's advice is CLI flags; point at the setting that passes them.
     if msg.contains("--cookies") || msg.contains("Sign in to confirm") {
-        return "The site wants you signed in. Choose your browser in Settings → Video → Cookies from browser, then retry"
-            .to_string();
+        return t!("core.video.sign_in").into_owned();
     }
     // Drop the "[youtube] abc123: " extractor prefix.
     match msg.strip_prefix('[').and_then(|r| r.split_once("] ")) {
@@ -153,7 +156,7 @@ pub fn quality_options(info: &VideoInfo, has_ffmpeg: bool) -> Vec<QualityOption>
     let mut out = vec![];
     if formats.is_empty() || formats.iter().any(|f| usable(&f)) {
         out.push(QualityOption {
-            label: "Best quality".into(),
+            label: t!("core.video.best_quality").into_owned(),
             selector: selector_for(None, has_ffmpeg),
             est_size: size_at(None),
             height: None,
@@ -174,7 +177,7 @@ pub fn quality_options(info: &VideoInfo, has_ffmpeg: bool) -> Vec<QualityOption>
     if best_audio.is_some() {
         let m4a = formats.iter().any(|f| f.has_audio() && !f.has_video() && f.ext.as_deref() == Some("m4a"));
         out.push(QualityOption {
-            label: if m4a { "Audio only · M4A".into() } else { "Audio only".into() },
+            label: if m4a { format!("{} · M4A", t!("core.video.audio_only")) } else { t!("core.video.audio_only").into_owned() },
             selector: "ba[ext=m4a]/ba".into(),
             est_size: audio_size,
             height: None,
@@ -184,7 +187,7 @@ pub fn quality_options(info: &VideoInfo, has_ffmpeg: bool) -> Vec<QualityOption>
     }
     if has_ffmpeg && (best_audio.is_some() || formats.iter().any(|f| f.has_audio())) {
         out.push(QualityOption {
-            label: "Audio only · MP3".into(),
+            label: format!("{} · MP3", t!("core.video.audio_only")),
             selector: "ba/b".into(),
             est_size: audio_size,
             height: None,

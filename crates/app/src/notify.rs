@@ -10,6 +10,8 @@
 //! Several downloads added or started together share one notification.
 
 use crate::store::{AppStore, StoreEvent};
+use rust_i18n::t;
+use yadm_core::i18n::tn;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::notification::Notification;
@@ -62,13 +64,13 @@ pub fn init(cx: &mut App) {
             StoreEvent::Completed { id, name } => {
                 cx.global_mut::<Pending>().forget(id);
                 if on_complete {
-                    post(cx, id, Notification::success, "Download complete", name, Some(id.clone()));
+                    post(cx, id, Notification::success, &t!("notify.complete"), name, Some(id.clone()));
                 }
             }
             StoreEvent::Failed { id, name, error } => {
                 cx.global_mut::<Pending>().forget(id);
                 let body = if error.is_empty() { name.clone() } else { format!("{name}: {error}") };
-                post(cx, id, Notification::error, "Download failed", &body, None);
+                post(cx, id, Notification::error, &t!("notify.failed"), &body, None);
             }
             _ => {}
         }
@@ -95,9 +97,9 @@ fn flush_added(cx: &mut App) {
     let added = std::mem::take(&mut cx.global_mut::<Pending>().added);
     match added.as_slice() {
         [] => {}
-        [(id, name)] => post(cx, id, Notification::info, "Download added", name, None),
+        [(id, name)] => post(cx, id, Notification::info, &t!("notify.added"), name, None),
         [(id, _), ..] => {
-            let title = format!("{} downloads added", added.len());
+            let title = tn("notify.added_many", added.len() as u64);
             post(cx, &format!("added-{id}"), Notification::info, &title, &summary(&added), None);
         }
     }
@@ -107,9 +109,9 @@ fn flush_started(cx: &mut App) {
     let started = std::mem::take(&mut cx.global_mut::<Pending>().started);
     match started.as_slice() {
         [] => {}
-        [(id, name)] => post(cx, id, Notification::info, "Downloading", name, None),
+        [(id, name)] => post(cx, id, Notification::info, &t!("notify.downloading"), name, None),
         [(id, _), ..] => {
-            let title = format!("Downloading {} files", started.len());
+            let title = tn("notify.downloading_many", started.len() as u64);
             post(cx, &format!("started-{id}"), Notification::info, &title, &summary(&started), None);
         }
     }
@@ -119,9 +121,9 @@ fn flush_started(cx: &mut App) {
 fn summary(items: &[(String, String)]) -> String {
     const SHOWN: usize = 3;
     let names: Vec<&str> = items.iter().take(SHOWN).map(|(_, n)| n.as_str()).collect();
-    let mut text = names.join(", ");
+    let text = names.join(&t!("notify.separator"));
     if items.len() > SHOWN {
-        text.push_str(&format!(" and {} more", items.len() - SHOWN));
+        return tn("notify.and_more", (items.len() - SHOWN) as u64).replace("%{names}", &text);
     }
     text
 }
@@ -141,7 +143,7 @@ fn post(cx: &mut App, key: &str, kind: fn(String) -> Notification, title: &str, 
         let actions = reveal
             .map(|id| SystemNotificationAction {
                 id: format!("{REVEAL_ACTION}{id}").into(),
-                label: crate::platform::REVEAL.into(),
+                label: crate::platform::reveal_label().into(),
             })
             .into_iter()
             .collect();
@@ -158,7 +160,7 @@ fn post(cx: &mut App, key: &str, kind: fn(String) -> Notification, title: &str, 
     if let Some(id) = reveal {
         note = note.action(move |_, _, _| {
             let id = id.clone();
-            Button::new("reveal").label(crate::platform::REVEAL).on_click(move |_, _, cx| reveal_download(cx, &id))
+            Button::new("reveal").label(crate::platform::reveal_label()).on_click(move |_, _, cx| reveal_download(cx, &id))
         });
     }
     window.update(cx, |_, window, cx| window.push_notification(note, cx)).ok();

@@ -1,6 +1,7 @@
 //! Per-OS differences: shortcut modifiers and labels, file manager naming,
 //! bundled resource locations.
 
+use rust_i18n::t;
 use std::path::{Path, PathBuf};
 
 pub const IS_MAC: bool = cfg!(target_os = "macos");
@@ -74,14 +75,17 @@ pub fn system_ui_scale() -> f32 {
     })
 }
 
-/// "Show in Finder" and friends.
-pub const REVEAL: &str = if cfg!(target_os = "macos") {
-    "Show in Finder"
-} else if cfg!(windows) {
-    "Show in Explorer"
-} else {
-    "Show in Files"
-};
+/// "Show in Finder" and friends, in the current language.
+pub fn reveal_label() -> String {
+    if cfg!(target_os = "macos") {
+        t!("app.reveal.finder")
+    } else if cfg!(windows) {
+        t!("app.reveal.explorer")
+    } else {
+        t!("app.reveal.files")
+    }
+    .into_owned()
+}
 
 /// Native separators. aria2 joins paths with `/` on Windows too, and the
 /// shell APIs behind reveal/open don't accept those.
@@ -109,9 +113,6 @@ pub fn reveal(cx: &gpui_kit::App, path: &Path) {
 pub fn open(cx: &gpui_kit::App, path: &Path) {
     cx.open_with_system(&native_path(path));
 }
-
-/// The system trash, as users know it.
-pub const TRASH: &str = if cfg!(windows) { "Recycle Bin" } else { "Trash" };
 
 /// Whether OS notifications can be posted. macOS only allows it from a
 /// signed `.app` bundle; other platforms don't need one.

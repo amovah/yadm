@@ -4,6 +4,7 @@
 use crate::actions::{NewDownload, PauseAll, Quit, ResumeAll};
 use crate::store::AppStore;
 use gpui_kit::*;
+use rust_i18n::t;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -30,11 +31,11 @@ fn glyph() -> tray_icon::Icon {
 
 impl Tray {
     pub fn new() -> anyhow::Result<(Self, Vec<(tray_icon::menu::MenuId, &'static str)>)> {
-        let show = MenuItem::new("Show YADM", true, None);
-        let add = MenuItem::new("New Download…", true, None);
-        let pause = MenuItem::new("Pause All", true, None);
-        let resume = MenuItem::new("Resume All", true, None);
-        let quit = MenuItem::new("Quit YADM", true, None);
+        let show = MenuItem::new(t!("tray.show"), true, None);
+        let add = MenuItem::new(t!("menu.new_download"), true, None);
+        let pause = MenuItem::new(t!("menu.pause_all"), true, None);
+        let resume = MenuItem::new(t!("menu.resume_all"), true, None);
+        let quit = MenuItem::new(t!("menu.quit"), true, None);
         let menu = Menu::new();
         menu.append_items(&[&show, &add, &PredefinedMenuItem::separator(), &pause, &resume, &PredefinedMenuItem::separator(), &quit])?;
         let ids = vec![

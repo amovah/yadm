@@ -9,6 +9,7 @@ use crate::settings::{BridgeSettings, Settings};
 use crate::store::Store;
 use crate::video::job::{self, JobEvent, JobHandle, JobSpec};
 use crate::video::{self, Tools};
+use rust_i18n::t;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -391,7 +392,7 @@ impl Actor {
                 },
                 status = sidecar.wait() => {
                     tracing::error!("aria2 exited: {status:?}");
-                    self.engine = EngineStatus::Failed("Engine stopped unexpectedly, restarting…".into());
+                    self.engine = EngineStatus::Failed(t!("core.engine.restarting").into_owned());
                     self.publish().await;
                     tokio::time::sleep(Duration::from_secs(1)).await;
                     return Flow::Restart;
@@ -537,7 +538,7 @@ impl Actor {
                 d.state = State::Failed;
                 d.dl_speed = 0;
                 d.ul_speed = 0;
-                d.error = Some("The engine lost this download. Retry to restart it.".into());
+                d.error = Some(t!("core.engine.lost_download").into_owned());
                 self.dirty.insert(d.id.clone());
             }
             if !matches!(d.state, State::Queued) {
@@ -715,7 +716,7 @@ impl Actor {
                     .clone()
                     .filter(|m| !m.is_empty())
                     .unwrap_or_else(|| {
-                        format!("aria2 error {}", st.error_code.clone().unwrap_or_default())
+                        t!("core.engine.aria2_error", code = st.error_code.clone().unwrap_or_default()).into_owned()
                     }),
             ),
             _ => None,
@@ -792,7 +793,7 @@ impl Actor {
     fn client(&self) -> anyhow::Result<Client> {
         self.client
             .clone()
-            .ok_or_else(|| anyhow::anyhow!("The download engine isn't running"))
+            .ok_or_else(|| anyhow::anyhow!("{}", t!("core.engine.not_running")))
     }
 
     async fn handle_inner(&mut self, cmd: Command) -> anyhow::Result<()> {
@@ -877,7 +878,7 @@ impl Actor {
             }
             Command::ResumeAll => {
                 if self.applied.paused {
-                    self.toast(ToastKind::Info, "Downloads are paused by your schedule")
+                    self.toast(ToastKind::Info, t!("core.engine.schedule_paused"))
                         .await;
                 } else {
                     let videos: Vec<_> = self
@@ -952,7 +953,7 @@ impl Actor {
             Command::UpdateSettings(new) => self.update_settings(*new).await?,
             Command::UpdateYtdlp => {
                 let (tools, paths, tx) = (self.tools.clone(), self.paths.clone(), self.update_tx.clone());
-                self.toast(ToastKind::Info, "Updating yt-dlp…").await;
+                self.toast(ToastKind::Info, t!("core.engine.updating_ytdlp")).await;
                 tokio::task::spawn_blocking(move || {
                     let res = video::update_ytdlp(&tools, &paths).map_err(|e| format!("{e:#}"));
                     let _ = tx.send_blocking(res);
@@ -1005,7 +1006,7 @@ impl Actor {
             jobs.push((vec![uri.to_string()], kind));
         }
         if jobs.is_empty() {
-            anyhow::bail!("Nothing to download");
+            anyhow::bail!("{}", t!("core.engine.nothing_to_download"));
         }
         let single = jobs.len() == 1;
 
@@ -1111,7 +1112,7 @@ impl Actor {
             uris.push(format!("magnet:?xt=urn:btih:{h}&dn={}", d.name));
         }
         if uris.is_empty() {
-            anyhow::bail!("Can't retry \"{}\": no source URL is known", d.name);
+            anyhow::bail!("{}", t!("core.engine.cant_retry", name = d.name));
         }
         let mut o = Options::new();
         o.insert("dir".into(), s(&d.dir));
@@ -1295,10 +1296,7 @@ impl Actor {
             }
             self.toast(
                 ToastKind::Info,
-                format!(
-                    "Paused by schedule: {}",
-                    eff.label.clone().unwrap_or_default()
-                ),
+                t!("core.engine.paused_by_schedule", rule = eff.label.clone().unwrap_or_default()),
             )
             .await;
         } else if !eff.paused && self.applied.paused {
@@ -1308,7 +1306,7 @@ impl Actor {
             for id in std::mem::take(&mut self.schedule_paused_video) {
                 self.resume_video(&id);
             }
-            self.toast(ToastKind::Info, "Schedule window ended; resuming downloads")
+            self.toast(ToastKind::Info, t!("core.engine.schedule_ended"))
                 .await;
         }
         self.schedule_label = eff.label.clone();
@@ -1344,7 +1342,7 @@ impl Actor {
     fn add_video(&mut self, req: AddRequest) -> anyhow::Result<()> {
         let mut meta = req.video.clone().unwrap_or_default();
         let Some(uri) = req.uris.iter().map(|u| u.trim()).find(|u| !u.is_empty()) else {
-            anyhow::bail!("Nothing to download");
+            anyhow::bail!("{}", t!("core.engine.nothing_to_download"));
         };
         let category = req.category.unwrap_or(Category::Video);
         let dir = self.target_dir(category, req.dir.clone());
@@ -1560,7 +1558,7 @@ impl Actor {
             Err(e) => {
                 self.toast(
                     ToastKind::Error,
-                    format!("Browser integration unavailable on port {}: {e}", want.port),
+                    t!("core.engine.bridge_unavailable", port = want.port, error = e),
                 )
                 .await
             }

@@ -195,7 +195,7 @@ pub fn candidate_links(text: &str) -> Vec<String> {
 
 pub fn short_name(link: &str) -> String {
     let name = if link.starts_with("magnet:") {
-        "magnet link".to_string()
+        rust_i18n::t!("app.magnet_link").into_owned()
     } else {
         link.split(['?', '#']).next().unwrap_or(link).rsplit('/').next().unwrap_or(link).to_string()
     };

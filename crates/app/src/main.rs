@@ -31,6 +31,7 @@ mod ui;
 use actions::*;
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
+use rust_i18n::t;
 use std::time::Duration;
 use store::{AppStore, StoreEvent};
 use ui::AppView;
@@ -168,36 +169,36 @@ fn set_menus(cx: &mut App) {
         Menu {
             name: "YADM".into(),
             items: vec![
-                MenuItem::action("Settings…", OpenSettings),
+                MenuItem::action(t!("menu.settings"), OpenSettings),
                 MenuItem::separator(),
-                MenuItem::action("Hide YADM", HideWindow),
-                MenuItem::action("Quit YADM", Quit),
+                MenuItem::action(t!("menu.hide"), HideWindow),
+                MenuItem::action(t!("menu.quit"), Quit),
             ],
             disabled: false,
         },
         Menu {
-            name: "File".into(),
+            name: t!("menu.file").into(),
             items: vec![
-                MenuItem::action("New Download…", NewDownload),
-                MenuItem::action("Command Palette…", OpenCommandPalette),
+                MenuItem::action(t!("menu.new_download"), NewDownload),
+                MenuItem::action(t!("menu.command_palette"), OpenCommandPalette),
                 MenuItem::separator(),
-                MenuItem::action("Pause All", PauseAll),
-                MenuItem::action("Resume All", ResumeAll),
-                MenuItem::action("Clear Completed", ClearFinished),
+                MenuItem::action(t!("menu.pause_all"), PauseAll),
+                MenuItem::action(t!("menu.resume_all"), ResumeAll),
+                MenuItem::action(t!("menu.clear_completed"), ClearFinished),
             ],
             disabled: false,
         },
         Menu {
-            name: "View".into(),
+            name: t!("menu.view").into(),
             items: vec![
-                MenuItem::action("All Downloads", ShowAll),
-                MenuItem::action("Downloading", ShowActive),
-                MenuItem::action("Queued", ShowQueued),
-                MenuItem::action("Paused", ShowPaused),
-                MenuItem::action("Completed", ShowCompleted),
-                MenuItem::action("Failed", ShowFailed),
+                MenuItem::action(t!("menu.all_downloads"), ShowAll),
+                MenuItem::action(t!("menu.downloading"), ShowActive),
+                MenuItem::action(t!("menu.queued"), ShowQueued),
+                MenuItem::action(t!("menu.paused"), ShowPaused),
+                MenuItem::action(t!("menu.completed"), ShowCompleted),
+                MenuItem::action(t!("menu.failed"), ShowFailed),
                 MenuItem::separator(),
-                MenuItem::action("Switch Theme", CycleTheme),
+                MenuItem::action(t!("menu.switch_theme"), CycleTheme),
             ],
             disabled: false,
         },

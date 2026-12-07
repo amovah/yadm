@@ -65,15 +65,17 @@ impl State {
         State::Completed,
     ];
 
-    pub fn label(self) -> &'static str {
+    /// Name shown in the UI, in the current language.
+    pub fn label(self) -> String {
         match self {
-            State::Active => "Downloading",
-            State::Queued => "Queued",
-            State::Paused => "Paused",
-            State::Failed => "Failed",
-            State::Completed => "Completed",
-            State::Removed => "Removed",
+            State::Active => rust_i18n::t!("core.state.active"),
+            State::Queued => rust_i18n::t!("core.state.queued"),
+            State::Paused => rust_i18n::t!("core.state.paused"),
+            State::Failed => rust_i18n::t!("core.state.failed"),
+            State::Completed => rust_i18n::t!("core.state.completed"),
+            State::Removed => rust_i18n::t!("core.state.removed"),
         }
+        .into_owned()
     }
 
     pub fn as_str(self) -> &'static str {

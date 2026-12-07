@@ -15,12 +15,14 @@ pub enum ScheduleAction {
 }
 
 impl ScheduleAction {
-    pub fn label(&self) -> &'static str {
+    /// Name shown in the UI, in the current language.
+    pub fn label(&self) -> String {
         match self {
-            ScheduleAction::Limit { .. } => "Limit speed",
-            ScheduleAction::Pause => "Pause all",
-            ScheduleAction::DownloadOnly => "Download only",
+            ScheduleAction::Limit { .. } => rust_i18n::t!("core.schedule.limit"),
+            ScheduleAction::Pause => rust_i18n::t!("core.schedule.pause"),
+            ScheduleAction::DownloadOnly => rust_i18n::t!("core.schedule.download_only"),
         }
+        .into_owned()
     }
 }
 
@@ -125,7 +127,7 @@ pub fn evaluate(
     if has_window_only && !in_window {
         eff.paused = true;
         eff.label
-            .get_or_insert_with(|| "Outside download window".into());
+            .get_or_insert_with(|| rust_i18n::t!("core.schedule.outside_window").into_owned());
     }
     eff
 }

@@ -2,6 +2,7 @@
 //! before anything is handed to aria2.
 
 use anyhow::{Context, Result, bail};
+use rust_i18n::t;
 
 /// One file inside a torrent.
 #[derive(Debug, Clone, PartialEq)]
@@ -64,25 +65,25 @@ struct Parser<'a> {
 
 impl<'a> Parser<'a> {
     fn peek(&self) -> Result<u8> {
-        self.data.get(self.pos).copied().context("truncated torrent")
+        self.data.get(self.pos).copied().with_context(|| t!("core.torrent.truncated"))
     }
 
     fn until(&mut self, end: u8) -> Result<&'a str> {
         let start = self.pos;
-        let len = self.data[start..].iter().position(|b| *b == end).context("truncated torrent")?;
+        let len = self.data[start..].iter().position(|b| *b == end).with_context(|| t!("core.torrent.truncated"))?;
         self.pos = start + len + 1;
-        std::str::from_utf8(&self.data[start..start + len]).context("bad number in torrent")
+        std::str::from_utf8(&self.data[start..start + len]).with_context(|| t!("core.torrent.invalid"))
     }
 
     fn value(&mut self) -> Result<Value<'a>> {
         self.depth += 1;
         if self.depth > 64 {
-            bail!("torrent nests too deeply");
+            bail!("{}", t!("core.torrent.invalid"));
         }
         let v = match self.peek()? {
             b'i' => {
                 self.pos += 1;
-                Value::Int(self.until(b'e')?.parse().context("bad integer in torrent")?)
+                Value::Int(self.until(b'e')?.parse().with_context(|| t!("core.torrent.invalid"))?)
             }
             b'l' => {
                 self.pos += 1;
@@ -97,20 +98,20 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
                 let mut items = vec![];
                 while self.peek()? != b'e' {
-                    let Value::Bytes(k) = self.value()? else { bail!("torrent dictionary key isn't a string") };
+                    let Value::Bytes(k) = self.value()? else { bail!("{}", t!("core.torrent.invalid")) };
                     items.push((k, self.value()?));
                 }
                 self.pos += 1;
                 Value::Dict(items)
             }
             b'0'..=b'9' => {
-                let len: usize = self.until(b':')?.parse().context("bad string length in torrent")?;
-                let end = self.pos.checked_add(len).filter(|e| *e <= self.data.len()).context("truncated torrent")?;
+                let len: usize = self.until(b':')?.parse().with_context(|| t!("core.torrent.invalid"))?;
+                let end = self.pos.checked_add(len).filter(|e| *e <= self.data.len()).with_context(|| t!("core.torrent.truncated"))?;
                 let b = &self.data[self.pos..end];
                 self.pos = end;
                 Value::Bytes(b)
             }
-            _ => bail!("not a torrent file"),
+            _ => bail!("{}", t!("core.torrent.not_torrent")),
         };
         self.depth -= 1;
         Ok(v)
@@ -120,7 +121,7 @@ impl<'a> Parser<'a> {
 /// Parses a `.torrent` file's name and file list.
 pub fn parse(data: &[u8]) -> Result<TorrentInfo> {
     let root = Parser { data, pos: 0, depth: 0 }.value()?;
-    let info = root.get("info").context("not a torrent file")?;
+    let info = root.get("info").with_context(|| t!("core.torrent.not_torrent"))?;
     let name = info.get("name.utf-8").or(info.get("name")).and_then(Value::str).unwrap_or_default();
     let files = match info.get("files") {
         Some(Value::List(items)) => items

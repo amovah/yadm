@@ -90,7 +90,8 @@ mod imp {
         // read-only copy that is gone after a reboot.
         anyhow::ensure!(
             !exe.to_string_lossy().contains("/AppTranslocation/"),
-            "move YADM.app to Applications and open it from there first"
+            "{}",
+            rust_i18n::t!("app.autostart.translocated")
         );
         write_if_changed(&path()?, plist(&exe).as_bytes())
     }

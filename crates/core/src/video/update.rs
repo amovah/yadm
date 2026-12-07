@@ -1,6 +1,7 @@
 use super::Tools;
 use crate::paths::Paths;
 use anyhow::{Context, Result, bail};
+use rust_i18n::t;
 use yadm_aria2::{exe_name, no_window_std};
 
 /// Updates yt-dlp with its own `-U`. The bundled copy lives inside the
@@ -8,14 +9,14 @@ use yadm_aria2::{exe_name, no_window_std};
 /// `tools/`, which [`Tools::resolve`] prefers. Blocking. Returns yt-dlp's
 /// last output line, e.g. "yt-dlp is up to date (2026.10.01)".
 pub fn update_ytdlp(tools: &Tools, paths: &Paths) -> Result<String> {
-    let current = tools.ytdlp.as_ref().context("yt-dlp was not found")?;
+    let current = tools.ytdlp.as_ref().with_context(|| t!("core.video.ytdlp_missing"))?;
     let dir = paths.tools_dir();
     let target = dir.join(exe_name("yt-dlp"));
     let fresh_copy = !target.is_file();
     if fresh_copy {
         std::fs::create_dir_all(&dir)?;
         std::fs::copy(current, &target)
-            .with_context(|| format!("can't copy yt-dlp to {}", dir.display()))?;
+            .with_context(|| t!("core.video.cant_copy", dir = dir.display()))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -46,10 +47,10 @@ pub fn update_ytdlp(tools: &Tools, paths: &Paths) -> Result<String> {
         if fresh_copy {
             let _ = std::fs::remove_file(&target);
         }
-        bail!(
-            "yt-dlp couldn't update itself{}",
-            if last.is_empty() { String::new() } else { format!(": {last}") }
-        );
+        if last.is_empty() {
+            bail!("{}", t!("core.video.update_failed"));
+        }
+        bail!("{}", t!("core.video.update_failed_detail", detail = last));
     }
     Ok(last)
 }

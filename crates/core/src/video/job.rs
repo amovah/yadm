@@ -3,6 +3,7 @@
 use super::Tools;
 use super::probe::error_message;
 use anyhow::{Context, Result};
+use rust_i18n::t;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -121,9 +122,9 @@ pub fn spawn<T: Clone + Send + 'static>(
     tag: T,
     tx: async_channel::Sender<(T, JobEvent)>,
 ) -> Result<JobHandle> {
-    let ytdlp = tools.ytdlp.clone().context("yt-dlp was not found")?;
+    let ytdlp = tools.ytdlp.clone().with_context(|| t!("core.video.ytdlp_missing"))?;
     std::fs::create_dir_all(&spec.dir)
-        .with_context(|| format!("can't create {}", spec.dir.display()))?;
+        .with_context(|| t!("core.video.cant_create", dir = spec.dir.display()))?;
     let mut cmd = Command::new(&ytdlp);
     no_window(&mut cmd);
     // Own process group, so stopping also ends PyInstaller's child and ffmpeg.
@@ -136,7 +137,7 @@ pub fn spawn<T: Clone + Send + 'static>(
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .with_context(|| format!("failed to run {}", ytdlp.display()))?;
+        .with_context(|| t!("core.video.run_failed", path = ytdlp.display()))?;
     let pid = child.id();
     let stdout = child.stdout.take().expect("piped stdout");
     let stderr = child.stderr.take().expect("piped stderr");
@@ -263,10 +264,10 @@ impl Progress {
             let status = it.next().unwrap_or_default();
             let pp = it.next().unwrap_or_default().trim();
             let note = match pp {
-                "Merger" => "Merging",
-                "ExtractAudio" => "Converting",
+                "Merger" => t!("core.video.merging"),
+                "ExtractAudio" => t!("core.video.converting"),
                 "MoveFiles" | "MoveFilesAfterDownload" => return None,
-                _ => "Processing",
+                _ => t!("core.video.processing"),
             };
             if status == "finished" {
                 return None;

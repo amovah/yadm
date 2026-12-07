@@ -1,3 +1,4 @@
+use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 
 #[derive(
@@ -28,7 +29,24 @@ impl Category {
         Category::Other,
     ];
 
-    pub fn label(self) -> &'static str {
+    /// Name shown in the UI, in the current language.
+    pub fn label(self) -> String {
+        match self {
+            Category::Video => t!("category.video"),
+            Category::Audio => t!("category.audio"),
+            Category::Documents => t!("category.documents"),
+            Category::Archives => t!("category.archives"),
+            Category::Software => t!("category.software"),
+            Category::Images => t!("category.images"),
+            Category::Torrents => t!("category.torrents"),
+            Category::Other => t!("category.misc"),
+        }
+        .into_owned()
+    }
+
+    /// Subfolder used when "sort into category folders" is enabled. Always
+    /// English: these are folder names on disk, whatever the UI language.
+    pub fn folder(self) -> &'static str {
         match self {
             Category::Video => "Video",
             Category::Audio => "Audio",
@@ -39,11 +57,6 @@ impl Category {
             Category::Torrents => "Torrents",
             Category::Other => "Other",
         }
-    }
-
-    /// Subfolder used when "sort into category folders" is enabled.
-    pub fn folder(self) -> &'static str {
-        self.label()
     }
 
     pub fn as_str(self) -> &'static str {

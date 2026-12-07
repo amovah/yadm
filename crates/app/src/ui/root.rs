@@ -221,25 +221,8 @@ impl AppView {
                 ToastKind::Success => Notification::success(msg.clone()),
                 ToastKind::Error => Notification::error(msg.clone()),
             },
-            StoreEvent::Completed { id, name } => {
-                if !self.store.read(cx).settings().notify_on_complete {
-                    return;
-                }
-                let id = id.clone();
-                let mut n = Notification::success(name.clone()).title("Download complete").action(move |_, _, _| {
-                    let id = id.clone();
-                    gpui_kit::component::button::Button::new("reveal").label(crate::platform::REVEAL).on_click(move |_, _, cx| {
-                        let store = AppStore::global(cx);
-                        if let Some(p) = store.read(cx).download(&id).and_then(|d| d.local_path()) {
-                            crate::platform::reveal(cx, &p);
-                        }
-                    })
-                });
-                if !window.is_window_active() && crate::platform::system_notifications() {
-                    n = n.in_app_and_system();
-                }
-                n
-            }
+            // Posted by `crate::notify`, which also covers a closed window.
+            StoreEvent::Completed { .. } | StoreEvent::Handoff { .. } => return,
             StoreEvent::Failed { name, error } => Notification::error(error.clone()).title(format!("{name} failed")),
             StoreEvent::BrowserRequest(req) => {
                 cx.activate(true);

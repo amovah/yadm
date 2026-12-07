@@ -6,6 +6,7 @@
 mod actions;
 mod autostart;
 mod clipboard;
+mod notify;
 mod platform;
 mod single_instance;
 mod store;
@@ -250,6 +251,7 @@ fn main() {
             start_in_tray(cx);
         }
         reopen_for_browser_requests(cx);
+        notify::init(cx);
         if let Some(instance) = instance {
             instance.listen(cx, show_main_window);
         }

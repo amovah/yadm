@@ -1571,15 +1571,22 @@ impl Actor {
             }
         };
         let id = id?;
-        let message = if action == BrowserAction::Now {
+        if action == BrowserAction::Now {
             // Ahead of anything already waiting, so it starts as soon as a slot frees.
             self.handle(Command::Move { id: id.clone(), pos: 0, absolute: true })
                 .await;
-            format!("Downloading from browser: {name}")
-        } else {
-            format!("Queued from browser: {name}")
-        };
-        self.toast(ToastKind::Success, message).await;
+        }
+        // aria2 starts it on its own a moment later; predict whether a slot is
+        // free so the notification can say "downloading" rather than "queued".
+        let active = self
+            .downloads
+            .iter()
+            .filter(|d| d.state == State::Active)
+            .count();
+        let started = action == BrowserAction::Now
+            && !self.applied.paused
+            && active < self.settings.max_concurrent.max(1) as usize;
+        self.emit(Event::Handoff { id: id.clone(), name, started }).await;
         self.sync().await;
         (action == BrowserAction::Now).then_some(id)
     }

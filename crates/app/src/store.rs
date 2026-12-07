@@ -9,6 +9,8 @@ pub enum StoreEvent {
     Completed { id: String, name: String },
     Failed { name: String, error: String },
     BrowserRequest(AddRequest),
+    /// A browser download was added without asking (see [`yadm_core::Event::Handoff`]).
+    Handoff { id: String, name: String, started: bool },
     /// A browser extension asks to pair (see [`yadm_core::Command::AnswerPair`]).
     PairRequest { id: u64, browser: String },
 }
@@ -74,6 +76,7 @@ impl AppStore {
             Event::Failed { name, error, .. } => cx.emit(StoreEvent::Failed { name, error }),
             Event::Toast { kind, message } => cx.emit(StoreEvent::Toast(kind, message)),
             Event::BrowserRequest(req) => cx.emit(StoreEvent::BrowserRequest(req)),
+            Event::Handoff { id, name, started } => cx.emit(StoreEvent::Handoff { id, name, started }),
             Event::PairRequest { id, browser } => cx.emit(StoreEvent::PairRequest { id, browser }),
             Event::SettingsChanged(s) => {
                 self.settings = *s;

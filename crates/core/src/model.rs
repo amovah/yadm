@@ -358,6 +358,13 @@ pub enum Event {
     },
     /// A browser extension asked to download something and the user wants to confirm it.
     BrowserRequest(AddRequest),
+    /// A browser extension's download was added without asking. `started`
+    /// is whether it should be downloading now rather than waiting in the queue.
+    Handoff {
+        id: DownloadId,
+        name: String,
+        started: bool,
+    },
     /// A browser extension wants to pair; answer with [`Command::AnswerPair`].
     PairRequest {
         id: u64,

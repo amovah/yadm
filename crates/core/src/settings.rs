@@ -101,6 +101,12 @@ pub struct Settings {
     pub close_to_tray: bool,
     pub show_tray: bool,
     pub notify_on_complete: bool,
+    /// Notify when the browser hands a download over in "Download now" or
+    /// "Add to queue" mode.
+    pub notify_on_handoff: bool,
+    /// Post system notifications even while YADM's window is in front, not
+    /// only when it's in the background or closed.
+    pub notify_when_focused: bool,
     /// Start YADM in the background when the user logs in (off by default).
     pub launch_at_login: bool,
     pub theme: ThemePref,
@@ -132,6 +138,8 @@ impl Default for Settings {
             close_to_tray: true,
             show_tray: true,
             notify_on_complete: true,
+            notify_on_handoff: true,
+            notify_when_focused: false,
             launch_at_login: false,
             theme: ThemePref::System,
             ui_scale: None,

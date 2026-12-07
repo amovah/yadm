@@ -53,11 +53,17 @@ function pair(manual = false) {
   return pairing;
 }
 
+// How long to wait for YADM to take a download before the browser keeps it.
+// Longer than the bridge's own wait for the app (10 s), so a slow but working
+// YADM still answers and the file isn't downloaded twice.
+const SEND_TIMEOUT_MS = 15_000;
+
 async function post(cfg, token, payload) {
   return fetch(`http://127.0.0.1:${cfg.port}/v1/downloads`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   });
 }
 
@@ -97,10 +103,15 @@ function shouldSkip(item, cfg) {
   return skip.some((ext) => name.endsWith("." + ext.replace(/^\./, "")));
 }
 
+// Links the menu handed back to the browser because YADM didn't take them;
+// their downloads mustn't be offered to YADM again.
+const browserFallback = new Set();
+
 chrome.downloads.onCreated.addListener(async (item) => {
+  const url = item.finalUrl || item.url;
+  if (browserFallback.delete(item.url) || browserFallback.delete(url)) return;
   const cfg = await config();
   if (!cfg.enabled || shouldSkip(item, cfg)) return;
-  const url = item.finalUrl || item.url;
   try {
     const payload = await buildPayload(url, {
       filename: item.filename ? item.filename.split(/[\\/]/).pop() : undefined,
@@ -145,6 +156,14 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   try {
     await send(await buildPayload(url, { referrer: tab?.url, action }));
   } catch (e) {
-    console.warn("YADM didn't take the link:", e);
+    // YADM isn't running, didn't answer in time or refused: the browser downloads it.
+    console.warn("YADM didn't take the link, downloading in the browser:", e);
+    browserFallback.add(url);
+    try {
+      await chrome.downloads.download({ url });
+    } catch (err) {
+      browserFallback.delete(url);
+      console.warn("The browser couldn't download it either:", err);
+    }
   }
 });

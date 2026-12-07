@@ -256,6 +256,8 @@ fn main() {
         }
         reopen_for_browser_requests(cx);
         notify::init(cx);
+        // After gpui_kit::init, whose handler this replaces (see notify::on_response).
+        cx.on_system_notification_response(notify::on_response);
         if let Some(instance) = instance {
             instance.listen(cx, show_main_window);
         }

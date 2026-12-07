@@ -126,37 +126,64 @@ fn summary(items: &[(String, String)]) -> String {
     text
 }
 
-/// Posts to the OS notification center. Through the main window when there is
-/// one, so a click brings it forward; directly when it's closed. `reveal` adds
-/// a Reveal button to the in-app fallback.
+/// Tags of YADM's system notifications; [`on_response`] answers clicks on them.
+const TAG_PREFIX: &str = "yadm-";
+/// The "Show in folder" button on a finished download: `reveal:{id}`.
+const REVEAL_ACTION: &str = "reveal:";
+
+/// Posts to the OS notification center, whether or not the main window is
+/// open; a click brings the window forward (reopening it from the tray).
+/// `reveal` adds a Show in folder button. Where YADM can't post system
+/// notifications it falls back to an in-app toast.
 fn post(cx: &mut App, key: &str, kind: fn(String) -> Notification, title: &str, body: &str, reveal: Option<String>) {
-    let tag = format!("yadm-{key}");
-    let system = crate::platform::system_notifications();
-    let window = cx.windows().first().copied();
-    let Some(window) = window else {
-        if system {
-            cx.show_system_notification(SystemNotification {
-                tag: tag.into(),
-                title: title.to_string().into(),
-                body: body.to_string().into(),
-                actions: vec![],
-            });
-        }
+    let tag = format!("{TAG_PREFIX}{key}");
+    if crate::platform::system_notifications() {
+        let actions = reveal
+            .map(|id| SystemNotificationAction {
+                id: format!("{REVEAL_ACTION}{id}").into(),
+                label: crate::platform::REVEAL.into(),
+            })
+            .into_iter()
+            .collect();
+        cx.show_system_notification(SystemNotification {
+            tag: tag.into(),
+            title: title.to_string().into(),
+            body: body.to_string().into(),
+            actions,
+        });
         return;
-    };
+    }
+    let Some(window) = cx.windows().first().copied() else { return };
     let mut note = kind(body.to_string()).id1::<DownloadNote>(ElementId::Name(tag.into())).title(title.to_string());
-    if system {
-        note = note.system();
-    } else if let Some(id) = reveal {
+    if let Some(id) = reveal {
         note = note.action(move |_, _, _| {
             let id = id.clone();
-            Button::new("reveal").label(crate::platform::REVEAL).on_click(move |_, _, cx| {
-                let store = AppStore::global(cx);
-                if let Some(p) = store.read(cx).download(&id).and_then(|d| d.local_path()) {
-                    crate::platform::reveal(cx, &p);
-                }
-            })
+            Button::new("reveal").label(crate::platform::REVEAL).on_click(move |_, _, cx| reveal_download(cx, &id))
         });
     }
     window.update(cx, |_, window, cx| window.push_notification(note, cx)).ok();
+}
+
+/// Answers a click on one of YADM's system notifications: the body brings the
+/// main window forward, Show in folder reveals the file.
+///
+/// gpui keeps one response handler and gpui-component installs its own in
+/// `gpui_kit::init`; this replaces it, which is fine as long as every system
+/// notification YADM posts goes through [`post`] rather than `Notification::system`.
+pub fn on_response(response: SystemNotificationResponse, cx: &mut App) {
+    if !response.tag.starts_with(TAG_PREFIX) {
+        return;
+    }
+    cx.dismiss_system_notification(&response.tag);
+    match response.action_id.as_deref().and_then(|a| a.strip_prefix(REVEAL_ACTION)) {
+        Some(id) => reveal_download(cx, id),
+        None => crate::show_main_window(cx),
+    }
+}
+
+fn reveal_download(cx: &mut App, id: &str) {
+    let store = AppStore::global(cx);
+    if let Some(p) = store.read(cx).download(id).and_then(|d| d.local_path()) {
+        crate::platform::reveal(cx, &p);
+    }
 }

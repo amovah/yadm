@@ -10,6 +10,7 @@ use gpui_kit::component::radio::Radio;
 use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use rust_i18n::t;
 use yadm_core::video::{self, QualityOption, VideoInfo};
 use yadm_core::{AddRequest, Category, VideoMeta, format};
 
@@ -61,7 +62,7 @@ impl AddDownload {
         if tools.ytdlp.is_none() {
             self.video = VideoState::Failed {
                 url,
-                error: "yt-dlp wasn't found, so videos can't be downloaded. Set its location in Settings → Video.".into(),
+                error: t!("add.video.no_ytdlp").into_owned(),
             };
             return;
         }
@@ -79,7 +80,7 @@ impl AddDownload {
                         let options = video::quality_options(&info, tools.ffmpeg.is_some());
                         let preferred = video::default_option(&options, &settings.video.default_quality);
                         if options.is_empty() {
-                            VideoState::Failed { url, error: "No downloadable formats were found".into() }
+                            VideoState::Failed { url, error: t!("add.video.no_formats").into_owned() }
                         } else {
                             this.audio = options[preferred].audio_only;
                             VideoState::Ready { url, info: Box::new(info), options, selected: preferred, preferred }
@@ -121,7 +122,7 @@ impl AddDownload {
                     h_flex()
                         .gap_2()
                         .child(gpui_kit::component::spinner::Spinner::new().small())
-                        .child(div().text_sm().text_color(theme.muted_foreground).child("Looking up the video…")),
+                        .child(div().text_sm().text_color(theme.muted_foreground).child(t!("add.video.looking_up").to_string())),
                 )
                 .into_any_element(),
             VideoState::Failed { error, .. } => card
@@ -141,14 +142,14 @@ impl AddDownload {
                                 .small()
                                 .ghost()
                                 .icon(Icon::new(Lucide::RotateCw))
-                                .label("Retry")
+                                .label(t!("add.video.retry").to_string())
                                 .on_click(cx.listener(move |this, _, window, cx| this.start_probe(link.clone(), window, cx)))
                                 .pressable("retry-video"),
                         )
                         .child(
                             Button::new("as-file")
                                 .small()
-                                .label("Download as a plain file")
+                                .label(t!("add.video.as_file").to_string())
                                 .on_click(cx.listener(|this, _, window, cx| this.set_mode(Mode::File, window, cx)))
                                 .pressable("as-file"),
                         ),
@@ -201,7 +202,7 @@ impl AddDownload {
                                     .border_color(theme.primary.opacity(0.4))
                                     .text_xs()
                                     .text_color(theme.primary)
-                                    .child("Recommended"),
+                                    .child(t!("add.video.recommended").to_string()),
                             )
                         })
                         .child(
@@ -253,7 +254,7 @@ impl AddDownload {
                                         .flex_1()
                                         .selected(!audio)
                                         .icon(Icon::new(Lucide::Film))
-                                        .label("Video")
+                                        .label(t!("add.video.show_video").to_string())
                                         .on_click(cx.listener(|this, _, _, cx| this.show_audio(false, cx))),
                                 )
                                 .child(
@@ -263,7 +264,7 @@ impl AddDownload {
                                         .flex_1()
                                         .selected(audio)
                                         .icon(Icon::new(Lucide::Music))
-                                        .label("Audio only")
+                                        .label(t!("add.video.show_audio").to_string())
                                         .on_click(cx.listener(|this, _, _, cx| this.show_audio(true, cx))),
                                 ),
                         )
@@ -280,7 +281,7 @@ impl AddDownload {
                             .children(rows),
                     )
                     .when(!has_ffmpeg, |this| {
-                        this.child(muted_text("ffmpeg wasn't found: only single-file qualities (usually up to 720p) and no MP3.", cx))
+                        this.child(muted_text(t!("add.video.no_ffmpeg").to_string(), cx))
                     })
                     .into_any_element()
             }
@@ -288,7 +289,7 @@ impl AddDownload {
         v_flex()
             .gap_3()
             .child(body)
-            .child(Self::field("File name", Input::new(&self.filename).small(), cx))
+            .child(Self::field(t!("add.field.file_name").to_string(), Input::new(&self.filename).small(), cx))
             .child(self.render_single_save_to(cx))
             .child(self.render_category(cx))
             .into_any_element()
@@ -297,8 +298,8 @@ impl AddDownload {
     pub(super) fn video_requests(&self, later: bool, cx: &App) -> Result<Vec<AddRequest>, String> {
         let (info, option) = match &self.video {
             VideoState::Ready { info, options, selected, .. } => (info, &options[*selected]),
-            VideoState::Failed { .. } => return Err("The video couldn't be looked up; retry, or download it as a plain file".into()),
-            _ => return Err("Still looking up the video…".into()),
+            VideoState::Failed { .. } => return Err(t!("add.error.video_failed").into_owned()),
+            _ => return Err(t!("add.error.video_pending").into_owned()),
         };
         let typed = self.filename.read(cx).value().trim().to_string();
         let filename = if typed.is_empty() { info.title.trim().to_string() } else { typed };

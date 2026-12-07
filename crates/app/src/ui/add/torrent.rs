@@ -10,6 +10,8 @@ use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use rust_i18n::t;
+use yadm_core::i18n::tn;
 use yadm_core::{AddRequest, Category, format, name_from_uri};
 
 /// Seed ratios offered, in hundredths.
@@ -33,15 +35,12 @@ impl AddDownload {
             _ => String::new(),
         };
         let subtitle = match (info, &self.torrent, &magnet) {
-            (Some(i), _, _) => format!(
-                "{} file{} · {}",
-                i.files.len(),
-                if i.files.len() == 1 { "" } else { "s" },
-                format::bytes(i.total())
-            ),
-            (None, Some(t), _) if t.metalink => "Metalink: files are fetched as the file lists them".into(),
-            (None, Some(_), _) => "Couldn't read the file list; all files will be downloaded".into(),
-            _ => "Magnet link: the file list arrives once peers send the torrent's details".into(),
+            (Some(i), _, _) => {
+                tn("add.torrent.files_size", i.files.len() as u64).replace("%{size}", &format::bytes(i.total()))
+            }
+            (None, Some(t), _) if t.metalink => t!("add.torrent.metalink_note").into_owned(),
+            (None, Some(_), _) => t!("add.torrent.unreadable_note").into_owned(),
+            _ => t!("add.torrent.magnet_note").into_owned(),
         };
 
         let header = h_flex()
@@ -104,14 +103,19 @@ impl AddDownload {
                 .child(
                     h_flex()
                         .gap_1()
-                        .child(muted_text(format!("{count} of {} files · {}", info.files.len(), format::bytes(picked)), cx))
+                        .child(muted_text(
+                            tn("add.torrent.picked", info.files.len() as u64)
+                                .replace("%{count}", &count.to_string())
+                                .replace("%{size}", &format::bytes(picked)),
+                            cx,
+                        ))
                         .child(div().flex_1())
                         .when(has_video, |this| {
                             this.child(
                                 Button::new("files-video")
                                     .xsmall()
                                     .ghost()
-                                    .label("Video only")
+                                    .label(t!("add.torrent.pick_video").to_string())
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.pick_files(|p| Category::from_name(p) == Category::Video, cx)
                                     }))
@@ -122,7 +126,7 @@ impl AddDownload {
                             Button::new("files-all")
                                 .xsmall()
                                 .ghost()
-                                .label("All")
+                                .label(t!("add.torrent.pick_all").to_string())
                                 .on_click(cx.listener(|this, _, _, cx| this.pick_files(|_| true, cx)))
                                 .pressable("files-all"),
                         )
@@ -130,7 +134,7 @@ impl AddDownload {
                             Button::new("files-none")
                                 .xsmall()
                                 .ghost()
-                                .label("None")
+                                .label(t!("add.torrent.pick_none").to_string())
                                 .on_click(cx.listener(|this, _, _, cx| this.pick_files(|_| false, cx)))
                                 .pressable("files-none"),
                         ),
@@ -150,8 +154,8 @@ impl AddDownload {
         let default_ratio = AppStore::global(cx).read(cx).settings().seed_ratio;
         let current = self.seed_ratio;
         let ratio_label = match current {
-            Some(r) => format!("Ratio {r:.1}"),
-            None => format!("Ratio {default_ratio:.1} (default)"),
+            Some(r) => t!("add.torrent.ratio", ratio = format!("{r:.1}")).into_owned(),
+            None => t!("add.torrent.ratio_default", ratio = format!("{default_ratio:.1}")).into_owned(),
         };
 
         v_flex()
@@ -162,7 +166,7 @@ impl AddDownload {
                 this.child(
                     Checkbox::new("pause-metadata")
                         .checked(self.pause_metadata)
-                        .label("Let me pick files before it starts (it waits, paused, in the list)")
+                        .label(t!("add.torrent.pause_metadata").to_string())
                         .on_click(cx.listener(|this, v: &bool, _, cx| {
                             this.pause_metadata = *v;
                             cx.notify();
@@ -171,21 +175,21 @@ impl AddDownload {
             })
             .child(div().h_px().bg(theme.border))
             .child(Self::field(
-                "Seed until",
+                t!("add.field.seed_until").to_string(),
                 h_flex().child(
                     Button::new("seed-ratio")
                         .small()
                         .label(ratio_label)
                         .dropdown_menu(move |menu, _, _| {
                             let mut menu = menu.menu_with_check(
-                                format!("Default ({default_ratio:.1})"),
+                                t!("add.torrent.default_ratio", ratio = format!("{default_ratio:.1}")).to_string(),
                                 current.is_none(),
                                 Box::new(PickSeedRatio { percent: None }),
                             );
                             for p in RATIOS {
                                 let r = p as f32 / 100.;
                                 menu = menu.menu_with_check(
-                                    format!("Ratio {r:.1}"),
+                                    t!("add.torrent.ratio", ratio = format!("{r:.1}")).to_string(),
                                     current.is_some_and(|c| (c - r).abs() < 0.001),
                                     Box::new(PickSeedRatio { percent: Some(p) }),
                                 );
@@ -212,7 +216,7 @@ impl AddDownload {
                     let chosen: Vec<u64> =
                         info.files.iter().zip(&self.picked).filter(|(_, p)| **p).map(|(f, _)| f.index).collect();
                     if chosen.is_empty() {
-                        return Err("Pick at least one file".into());
+                        return Err(t!("add.error.no_file").into_owned());
                     }
                     if chosen.len() < info.files.len() {
                         req.select_files = chosen;

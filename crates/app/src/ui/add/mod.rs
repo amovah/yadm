@@ -19,6 +19,7 @@ use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use rust_i18n::t;
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use yadm_core::torrent::TorrentInfo;
@@ -70,13 +71,24 @@ enum Mode {
 impl Mode {
     const ALL: [Mode; 4] = [Mode::File, Mode::Video, Mode::Torrent, Mode::Batch];
 
-    fn label(self) -> &'static str {
+    /// Stable name for element ids.
+    fn id(self) -> &'static str {
         match self {
-            Mode::File => "File",
-            Mode::Video => "Video / Audio",
-            Mode::Torrent => "Torrent",
-            Mode::Batch => "Batch",
+            Mode::File => "file",
+            Mode::Video => "video",
+            Mode::Torrent => "torrent",
+            Mode::Batch => "batch",
         }
+    }
+
+    fn label(self) -> String {
+        match self {
+            Mode::File => t!("add.mode.file"),
+            Mode::Video => t!("add.mode.video"),
+            Mode::Torrent => t!("add.mode.torrent"),
+            Mode::Batch => t!("add.mode.batch"),
+        }
+        .into_owned()
     }
 }
 
@@ -174,7 +186,7 @@ impl AddDownload {
             let wide = view.read(cx).wide();
             dialog
                 .entrance(gpui_kit::component::dialog::DialogEntrance::None)
-                .title(h_flex().gap_2().child(Icon::new(Lucide::ArrowDownToLine).small()).child("New download"))
+                .title(h_flex().gap_2().child(Icon::new(Lucide::ArrowDownToLine).small()).child(t!("add.title").to_string()))
                 .w(dp(if wide { 720. } else { 600. }))
                 .child(view.clone())
         });
@@ -185,18 +197,18 @@ impl AddDownload {
             TextareaState::new(window, cx)
                 .auto_grow(1, 4)
                 .submit_on_enter(true)
-                .placeholder("https://…, magnet:?…, or several links at once")
+                .placeholder(t!("add.paste.placeholder").to_string())
                 .default_value(req.uris.join("\n"))
         });
-        let input = |placeholder: &'static str, value: String, window: &mut Window, cx: &mut Context<Self>| {
+        let input = |placeholder: String, value: String, window: &mut Window, cx: &mut Context<Self>| {
             cx.new(|cx| InputState::new(window, cx).placeholder(placeholder).default_value(value))
         };
-        let filename = input("Automatic", req.filename.clone().unwrap_or_default(), window, cx);
-        let connections = input("Default", req.connections.map(|c| c.to_string()).unwrap_or_default(), window, cx);
-        let limit = input("Unlimited (e.g. 500K, 2M)", String::new(), window, cx);
-        let checksum = input("Optional, e.g. a SHA-256", String::new(), window, cx);
-        let search = input("Filter, e.g. *.zip", String::new(), window, cx);
-        let subfolder = input("None", String::new(), window, cx);
+        let filename = input(t!("add.file.name_placeholder").into_owned(), req.filename.clone().unwrap_or_default(), window, cx);
+        let connections = input(t!("add.file.connections_placeholder").into_owned(), req.connections.map(|c| c.to_string()).unwrap_or_default(), window, cx);
+        let limit = input(t!("add.file.limit_placeholder").into_owned(), String::new(), window, cx);
+        let checksum = input(t!("add.file.checksum_placeholder").into_owned(), String::new(), window, cx);
+        let search = input(t!("add.batch.filter_placeholder").into_owned(), String::new(), window, cx);
+        let subfolder = input(t!("add.batch.subfolder_placeholder").into_owned(), String::new(), window, cx);
         let settings = AppStore::global(cx).read(cx).settings().clone();
         let batch_quality = batch::default_quality(&settings.video.default_quality);
 
@@ -255,7 +267,7 @@ impl AddDownload {
         // Links from the clipboard, the tray or the browser skip the link box.
         if let Some(bytes) = this.base.torrent.take() {
             let metalink = this.base.metalink;
-            this.set_torrent("Torrent".into(), bytes, metalink);
+            this.set_torrent(t!("add.torrent.default_name").into_owned(), bytes, metalink);
         }
         // No focus change here: `open` hasn't opened the dialog yet, and it
         // records the focused element as the place to return to on close. Its
@@ -286,13 +298,13 @@ impl AddDownload {
         let links = parse_links(&self.paste.read(cx).value());
         if links.is_empty() && self.torrent.is_none() {
             if !auto {
-                self.error = Some("Paste a link first, or open a .torrent file".into());
+                self.error = Some(t!("add.error.no_link").into_owned());
             }
             cx.notify();
             return false;
         }
         if links.len() == 1 && !is_link(&links[0]) {
-            self.error = Some(format!("“{}” isn't a link YADM can download", links[0]));
+            self.error = Some(t!("add.error.not_a_link", link = links[0]).into_owned());
             cx.notify();
             return false;
         }
@@ -370,7 +382,7 @@ impl AddDownload {
             "torrent" => false,
             "metalink" | "meta4" => true,
             _ => {
-                self.error = Some("Only .torrent and Metalink (.metalink, .meta4) files can be opened".into());
+                self.error = Some(t!("add.error.wrong_file_type").into_owned());
                 cx.notify();
                 return;
             }
@@ -378,7 +390,7 @@ impl AddDownload {
         match std::fs::read(path) {
             Ok(bytes) => {
                 if !metalink && let Err(e) = yadm_core::torrent::parse(&bytes) {
-                    self.error = Some(format!("That .torrent file can't be read: {e}"));
+                    self.error = Some(t!("add.error.bad_torrent", error = e).into_owned());
                     cx.notify();
                     return;
                 }
@@ -390,13 +402,13 @@ impl AddDownload {
                 self.focus.focus(window, cx);
                 self.set_mode(Mode::Torrent, window, cx);
             }
-            Err(e) => self.error = Some(format!("Couldn't read the file: {e}")),
+            Err(e) => self.error = Some(t!("add.error.read_failed", error = e).into_owned()),
         }
         cx.notify();
     }
 
     fn pick_torrent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Open".into()) });
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t!("add.prompt.open").into_owned().into()) });
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = rx.await else { return };
             let Some(path) = paths.into_iter().next() else { return };
@@ -406,7 +418,7 @@ impl AddDownload {
     }
 
     fn pick_dir(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some("Save here".into()) });
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some(t!("add.prompt.save_here").into_owned().into()) });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await
                 && let Some(p) = paths.into_iter().next()
@@ -490,16 +502,16 @@ impl AddDownload {
         v_flex()
             .gap_3()
             .pt_2()
-            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child("Paste a link"))
+            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(t!("add.paste.title").to_string()))
             .child(
                 Textarea::new(&self.paste)
-                    .aria_label("Links")
+                    .aria_label(t!("add.paste.aria_label").to_string())
                     .on_paste(move |_, _, cx| {
                         weak.update(cx, |this, _| this.pasted = true).ok();
                         false
                     }),
             )
-            .child(muted_text("HTTP(S), FTP, magnet or a video page. Paste many links to pick from them.", cx))
+            .child(muted_text(t!("add.paste.hint").to_string(), cx))
             .when_some(self.error.clone(), |this, e| this.child(div().text_sm().text_color(theme.danger).child(e)))
             .child(div().h_px().bg(theme.border))
             .child(
@@ -510,17 +522,17 @@ impl AddDownload {
                             .ghost()
                             .small()
                             .icon(Icon::new(Lucide::FileUp))
-                            .label("Open .torrent or Metalink file…")
+                            .label(t!("add.paste.open_file").to_string())
                             .on_click(cx.listener(|this, _, window, cx| this.pick_torrent(window, cx)))
                             .pressable("pick-torrent"),
                     )
-                    .child(muted_text("or drop one here", cx))
+                    .child(muted_text(t!("add.paste.or_drop").to_string(), cx))
                     .child(div().flex_1())
                     .child(
                         Button::new("continue")
                             .small()
                             .primary()
-                            .child(h_flex().gap_1p5().child("Continue").child(kbd_on("↵", theme.primary_foreground)))
+                            .child(h_flex().gap_1p5().child(t!("add.paste.continue").to_string()).child(kbd_on("↵", theme.primary_foreground)))
                             .on_click(cx.listener(|this, _, window, cx| this.advance(false, window, cx)))
                             .pressable("continue"),
                     ),
@@ -534,16 +546,16 @@ impl AddDownload {
         let source = match (&self.torrent, self.links.as_slice()) {
             (Some(t), []) => t.name.clone(),
             (_, [one]) => one.clone(),
-            (_, many) => format!("{} links pasted", many.len()),
+            (_, many) => yadm_core::i18n::tn("add.header.links_pasted", many.len() as u64),
         };
         let tabs = Mode::ALL.into_iter().filter(|m| self.available(*m) || *m == self.mode).map(|m| {
-            Button::new(SharedString::from(format!("mode-{}", m.label())))
+            Button::new(SharedString::from(format!("mode-{}", m.id())))
                 .small()
                 .ghost()
                 .selected(m == self.mode)
                 .label(m.label())
                 .on_click(cx.listener(move |this, _, window, cx| this.set_mode(m, window, cx)))
-                .pressable(SharedString::from(format!("mode-{}", m.label())))
+                .pressable(SharedString::from(format!("mode-{}", m.id())))
         });
         v_flex()
             .gap_2()
@@ -555,7 +567,7 @@ impl AddDownload {
                             .ghost()
                             .small()
                             .icon(Icon::new(Lucide::ChevronLeft))
-                            .tooltip("Back to the link")
+                            .tooltip(t!("add.header.back").to_string())
                             .on_click(cx.listener(|this, _, window, cx| this.back(window, cx)))
                             .pressable("back"),
                     )
@@ -580,17 +592,17 @@ impl AddDownload {
     }
 
     /// A labelled row of the settings grid.
-    fn field(label: &'static str, value: impl IntoElement, cx: &App) -> Div {
+    fn field(label: impl Into<SharedString>, value: impl IntoElement, cx: &App) -> Div {
         h_flex()
             .gap_3()
-            .child(div().w(dp(96.)).flex_none().text_sm().text_color(cx.theme().muted_foreground).child(label))
+            .child(div().w(dp(96.)).flex_none().text_sm().text_color(cx.theme().muted_foreground).child(label.into()))
             .child(div().flex_1().min_w_0().child(value))
     }
 
     fn render_save_to(&self, label: String, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme().clone();
         Self::field(
-            "Save to",
+            t!("add.field.save_to").to_string(),
             h_flex()
                 .gap_2()
                 .child(Icon::new(Lucide::Folder).small().text_color(theme.muted_foreground))
@@ -601,7 +613,7 @@ impl AddDownload {
                             .ghost()
                             .xsmall()
                             .icon(Icon::new(Lucide::X))
-                            .tooltip("Use the category's folder")
+                            .tooltip(t!("add.save_to.reset").to_string())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.dir = None;
                                 cx.notify();
@@ -612,7 +624,7 @@ impl AddDownload {
                 .child(
                     Button::new("pick-dir")
                         .small()
-                        .label("Change…")
+                        .label(t!("add.save_to.change").to_string())
                         .on_click(cx.listener(|this, _, window, cx| this.pick_dir(window, cx)))
                         .pressable("pick-dir"),
                 ),
@@ -631,20 +643,20 @@ impl AddDownload {
         let current = self.category;
         let label = match current {
             Some(c) => c.label().to_string(),
-            None => format!("{} · auto", self.effective_category(cx).label()),
+            None => t!("add.category.auto_detected", category = self.effective_category(cx).label()).into_owned(),
         };
         Self::field(
-            "Category",
+            t!("add.field.category").to_string(),
             h_flex().child(
                 Button::new("pick-category")
                     .small()
                     .icon(Icon::new(current.map(category_icon).unwrap_or(Lucide::Sparkles)))
                     .label(label)
                     .dropdown_menu(move |menu, _, _| {
-                        let mut menu = menu.menu_with_check("Auto", current.is_none(), Box::new(PickCategory { category: None }));
+                        let mut menu = menu.menu_with_check(t!("add.category.auto").to_string(), current.is_none(), Box::new(PickCategory { category: None }));
                         menu = menu.separator();
                         for c in Category::ALL {
-                            menu = menu.menu_with_check(c.label(), current == Some(c), Box::new(PickCategory { category: Some(c.as_str().into()) }));
+                            menu = menu.menu_with_check(c.label().to_string(), current == Some(c), Box::new(PickCategory { category: Some(c.as_str().into()) }));
                         }
                         menu
                     })
@@ -656,20 +668,20 @@ impl AddDownload {
 
     fn primary_label(&self) -> String {
         match self.mode {
-            Mode::File => "Download".into(),
+            Mode::File => t!("add.button.download").into_owned(),
             Mode::Video => match self.video.selected() {
-                Some(o) if o.audio_only => "Download audio".into(),
-                Some(o) if o.height.is_some() => format!("Download {}", o.label),
-                _ => "Download".into(),
+                Some(o) if o.audio_only => t!("add.button.download_audio").into_owned(),
+                Some(o) if o.height.is_some() => t!("add.button.download_quality", quality = o.label).into_owned(),
+                _ => t!("add.button.download").into_owned(),
             },
             Mode::Torrent => match self.torrent.as_ref().and_then(|t| t.info.as_ref()) {
                 Some(i) if i.files.len() > 1 => {
                     let n = self.picked.iter().filter(|p| **p).count();
-                    format!("Download {n} file{}", if n == 1 { "" } else { "s" })
+                    yadm_core::i18n::tn("add.button.download_files", n as u64)
                 }
-                _ => "Download".into(),
+                _ => t!("add.button.download").into_owned(),
             },
-            Mode::Batch => format!("Download {}", self.rows.iter().filter(|r| r.checked).count()),
+            Mode::Batch => t!("add.button.download_count", n = self.rows.iter().filter(|r| r.checked).count()).into_owned(),
         }
     }
 
@@ -681,12 +693,12 @@ impl AddDownload {
             .gap_2()
             .children(summary.map(|s| muted_text(s, cx)))
             .child(div().flex_1())
-            .child(Button::new("cancel").small().ghost().label("Cancel").on_click(|_, window, cx| window.close_dialog(cx)).pressable("cancel"))
+            .child(Button::new("cancel").small().ghost().label(t!("add.button.cancel").to_string()).on_click(|_, window, cx| window.close_dialog(cx)).pressable("cancel"))
             .child(
                 Button::new("later")
                     .small()
-                    .label("Download later")
-                    .tooltip("Add it paused; start it from the list when you want")
+                    .label(t!("add.button.later").to_string())
+                    .tooltip(t!("add.button.later_tooltip").to_string())
                     .on_click(cx.listener(|this, _, window, cx| this.submit(true, window, cx)))
                     .pressable("later"),
             )

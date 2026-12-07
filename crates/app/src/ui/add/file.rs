@@ -8,6 +8,7 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use rust_i18n::t;
 use yadm_core::video::{self, Route};
 use yadm_core::{AddRequest, format, name_from_uri};
 
@@ -47,22 +48,22 @@ impl AddDownload {
                             .min_w_0()
                             .gap_1()
                             .child(Input::new(&self.filename).small())
-                            .child(muted_text(format!("Name from the link: {}", name_from_uri(&link)), cx).truncate())
-                            .when_some(host, |this, h| this.child(muted_text(format!("From {h}"), cx))),
+                            .child(muted_text(t!("add.file.name_from_link", name = name_from_uri(&link)).to_string(), cx).truncate())
+                            .when_some(host, |this, h| this.child(muted_text(t!("add.file.from_host", host = h).to_string(), cx))),
                     ),
             )
             .when(maybe_video, |this| {
                 this.child(
                     h_flex()
                         .gap_2()
-                        .child(muted_text("Is this a page with a video on it?", cx))
+                        .child(muted_text(t!("add.file.video_question").to_string(), cx))
                         .child(div().flex_1())
                         .child(
                             Button::new("look-video")
                                 .small()
                                 .ghost()
                                 .icon(Icon::new(Lucide::Film))
-                                .label("Look for a video")
+                                .label(t!("add.file.look_for_video").to_string())
                                 .on_click(cx.listener(|this, _, window, cx| this.set_mode(Mode::Video, window, cx)))
                                 .pressable("look-video"),
                         ),
@@ -76,7 +77,7 @@ impl AddDownload {
                         .ghost()
                         .small()
                         .icon(Icon::new(if advanced { Lucide::ChevronDown } else { Lucide::ChevronRight }))
-                        .label("Advanced: connections, speed limit, checksum")
+                        .label(t!("add.file.advanced").to_string())
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.advanced = !this.advanced;
                             cx.notify();
@@ -85,9 +86,9 @@ impl AddDownload {
                 ),
             )
             .when(advanced, |this| {
-                this.child(Self::field("Connections", div().w(dp(160.)).child(Input::new(&self.connections).small()), cx))
-                    .child(Self::field("Speed limit", div().w(dp(220.)).child(Input::new(&self.limit).small()), cx))
-                    .child(Self::field("Checksum", Input::new(&self.checksum).small(), cx))
+                this.child(Self::field(t!("add.field.connections").to_string(), div().w(dp(160.)).child(Input::new(&self.connections).small()), cx))
+                    .child(Self::field(t!("add.field.speed_limit").to_string(), div().w(dp(220.)).child(Input::new(&self.limit).small()), cx))
+                    .child(Self::field(t!("add.field.checksum").to_string(), Input::new(&self.checksum).small(), cx))
             })
             .into_any_element()
     }
@@ -98,7 +99,7 @@ impl AddDownload {
         let speed_limit = if limit.is_empty() {
             None
         } else {
-            Some(format::parse_rate(&limit).ok_or("Speed limit should look like 500K or 2M")?).filter(|v| *v > 0)
+            Some(format::parse_rate(&limit).ok_or_else(|| t!("add.error.bad_speed_limit").into_owned())?).filter(|v| *v > 0)
         };
         let conns = self.connections.read(cx).value().trim().to_string();
         let connections = if conns.is_empty() {
@@ -106,7 +107,7 @@ impl AddDownload {
         } else {
             match conns.parse::<u32>() {
                 Ok(n) if (1..=64).contains(&n) => Some(n),
-                _ => return Err("Connections should be a number from 1 to 64".into()),
+                _ => return Err(t!("add.error.bad_connections").into_owned()),
             }
         };
         Ok((speed_limit, connections))

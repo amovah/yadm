@@ -257,8 +257,11 @@ impl AddDownload {
             let metalink = this.base.metalink;
             this.set_torrent("Torrent".into(), bytes, metalink);
         }
+        // No focus change here: `open` hasn't opened the dialog yet, and it
+        // records the focused element as the place to return to on close. Its
+        // first render focuses the page instead.
         if !this.base.uris.is_empty() || this.torrent.is_some() {
-            this.advance(true, window, cx);
+            this.leave_paste(true, window, cx);
         }
         this
     }
@@ -268,21 +271,30 @@ impl AddDownload {
         !self.pasting && self.mode == Mode::Batch
     }
 
-    /// Leaves the link box for the page that fits what was pasted. `auto`
-    /// (a paste) stays put quietly when there's nothing usable yet.
+    /// Leaves the link box for the page that fits what was pasted, and moves
+    /// focus there. `auto` (a paste) stays put quietly when there's nothing
+    /// usable yet.
     fn advance(&mut self, auto: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.leave_paste(auto, window, cx) {
+            self.focus.focus(window, cx);
+        }
+    }
+
+    /// [`Self::advance`] without the focus change. Returns whether the link
+    /// box was left.
+    fn leave_paste(&mut self, auto: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let links = parse_links(&self.paste.read(cx).value());
         if links.is_empty() && self.torrent.is_none() {
             if !auto {
                 self.error = Some("Paste a link first, or open a .torrent file".into());
             }
             cx.notify();
-            return;
+            return false;
         }
         if links.len() == 1 && !is_link(&links[0]) {
             self.error = Some(format!("“{}” isn't a link YADM can download", links[0]));
             cx.notify();
-            return;
+            return false;
         }
         if !links.is_empty() {
             self.torrent = None;
@@ -296,8 +308,8 @@ impl AddDownload {
         }
         self.error = None;
         self.pasting = false;
-        self.focus.focus(window, cx);
         self.set_mode(self.detect(), window, cx);
+        true
     }
 
     /// The page the pasted links most likely want.

@@ -2,7 +2,7 @@
 
 use super::kit::{category_icon, state_color, state_icon, window_drag_area};
 use super::root::{AppView, Nav};
-use crate::actions::{HideWindow, NewDownload, OpenCommandPalette, OpenDownloadsFolder, OpenSettings, Quit};
+use crate::actions::{HideWindow, OpenCommandPalette, OpenDownloadsFolder, OpenSettings, Quit};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
 use crate::theme::palette;
@@ -98,7 +98,7 @@ impl AppView {
                     .small()
                     .icon(Icon::new(Lucide::Plus))
                     .tooltip(format!("New download  {}", crate::platform::shortcut("⌘N")))
-                    .on_click(|_, window, cx| window.dispatch_action(Box::new(NewDownload), cx)).pressable("sidebar-new"),
+                    .on_click(cx.listener(|this, _, window, cx| this.new_download(window, cx))).pressable("sidebar-new"),
             );
 
 

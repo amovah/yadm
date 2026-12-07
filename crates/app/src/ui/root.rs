@@ -367,6 +367,17 @@ impl AppView {
         AddDownload::open(req, window, cx);
     }
 
+    /// Opens the add dialog, pre-filled with links from the clipboard if it
+    /// holds any. Buttons call this directly rather than dispatching
+    /// `NewDownload`, which travels from the focused element and so never
+    /// reaches this view while focus is lost.
+    pub(super) fn new_download(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
+        let links = crate::clipboard::links_from(&text, crate::clipboard::read_html().as_deref(), true);
+        let req = (!links.is_empty()).then(|| AddRequest { uris: links, ..Default::default() });
+        self.open_add(req, window, cx)
+    }
+
     // ---- actions ----------------------------------------------------------
 
     fn move_cursor(&mut self, delta: isize, cx: &mut Context<Self>) {
@@ -582,13 +593,7 @@ impl AppView {
     }
 
     fn register_global_actions(&mut self, el: Div, cx: &mut Context<Self>) -> Div {
-        el.on_action(cx.listener(|this, _: &NewDownload, window, cx| {
-            // Pre-fill with links from the clipboard, if it holds any.
-            let text = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
-            let links = crate::clipboard::links_from(&text, crate::clipboard::read_html().as_deref(), true);
-            let req = (!links.is_empty()).then(|| AddRequest { uris: links, ..Default::default() });
-            this.open_add(req, window, cx)
-        }))
+        el.on_action(cx.listener(|this, _: &NewDownload, window, cx| this.new_download(window, cx)))
             .on_action(cx.listener(|this, _: &OpenCommandPalette, window, cx| crate::ui::palette::open(this, window, cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.set_nav(Nav::Settings, window, cx)))
             .on_action(cx.listener(|this, _: &OpenBandwidthSettings, window, cx| {

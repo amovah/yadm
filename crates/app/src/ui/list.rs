@@ -339,7 +339,7 @@ impl AppView {
                     .small()
                     .icon(Icon::new(Lucide::Plus))
                     .label("Add")
-                    .on_click(|_, window, cx| window.dispatch_action(Box::new(NewDownload), cx)).pressable("add"),
+                    .on_click(cx.listener(|this, _, window, cx| this.new_download(window, cx))).pressable("add"),
             )
             .into_any_element()
     }
@@ -379,7 +379,7 @@ impl AppView {
                         .primary()
                         .small()
                         .child(h_flex().gap_1p5().child("New download").child(kbd_on(&crate::platform::shortcut("⌘N"), theme.primary_foreground)))
-                        .on_click(|_, window, cx| window.dispatch_action(Box::new(NewDownload), cx)).pressable("empty-add"),
+                        .on_click(cx.listener(|this, _, window, cx| this.new_download(window, cx))).pressable("empty-add"),
                 )
             })
             .into_any_element()

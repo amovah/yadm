@@ -19,6 +19,7 @@ tracing-subscriber.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
+rust-i18n.workspace = true
 schemars = "1"
 # Reads the HTML flavor of the clipboard (gpui only exposes text and images),
 # where copied "Download" buttons keep their link targets.

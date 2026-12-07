@@ -7,6 +7,7 @@
 pub mod category;
 mod engine;
 pub mod format;
+pub mod i18n;
 pub mod model;
 pub mod paths;
 pub mod schedule;
@@ -21,3 +22,5 @@ pub use model::*;
 pub use paths::Paths;
 pub use settings::{BridgeSettings, BrowserAction, Settings, ThemePref, VideoSettings};
 pub use yadm_bridge::BrowserRequest;
+
+rust_i18n::i18n!("../../locales", fallback = "en");

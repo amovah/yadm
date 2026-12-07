@@ -1,5 +1,7 @@
 //! Human-readable formatting helpers shared by the UI and tray.
 
+use rust_i18n::t;
+
 pub fn bytes(n: u64) -> String {
     const UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
     if n < 1024 {
@@ -28,13 +30,13 @@ pub fn speed(bps: u64) -> String {
 pub fn duration(secs: u64) -> String {
     let (d, h, m, s) = (secs / 86400, secs / 3600 % 24, secs / 60 % 60, secs % 60);
     if d > 0 {
-        format!("{d}d {h}h")
+        t!("format.duration.days", d = d, h = h).into_owned()
     } else if h > 0 {
-        format!("{h}h {m:02}m")
+        t!("format.duration.hours", h = h, m = format!("{m:02}")).into_owned()
     } else if m > 0 {
-        format!("{m}m {s:02}s")
+        t!("format.duration.minutes", m = m, s = format!("{s:02}")).into_owned()
     } else {
-        format!("{s}s")
+        t!("format.duration.seconds", s = s).into_owned()
     }
 }
 
@@ -42,16 +44,21 @@ pub fn duration(secs: u64) -> String {
 pub fn relative(ts_ms: i64, now_ms: i64) -> String {
     let secs = ((now_ms - ts_ms) / 1000).max(0);
     if secs < 60 {
-        "now".into()
+        t!("format.relative.now").into_owned()
     } else if secs < 3600 {
-        format!("{}m", secs / 60)
+        t!("format.relative.minutes", n = secs / 60).into_owned()
     } else if secs < 86400 {
-        format!("{}h", secs / 3600)
+        t!("format.relative.hours", n = secs / 3600).into_owned()
     } else if secs < 86400 * 7 {
-        format!("{}d", secs / 86400)
+        t!("format.relative.days", n = secs / 86400).into_owned()
     } else {
+        use chrono::Datelike;
         chrono::DateTime::from_timestamp_millis(ts_ms)
-            .map(|d| d.with_timezone(&chrono::Local).format("%b %-d").to_string())
+            .map(|d| d.with_timezone(&chrono::Local))
+            .map(|d| {
+                let month = t!(format!("format.month.{}", d.month()));
+                t!("format.relative.date", month = month, day = d.day()).into_owned()
+            })
             .unwrap_or_default()
     }
 }
@@ -86,7 +93,7 @@ pub fn checksum(input: &str) -> Option<Result<String, String>> {
         None => (None, t),
     };
     if hex.is_empty() || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Some(Err("The checksum should be a hex digest, e.g. a SHA-256".into()));
+        return Some(Err(t!("format.checksum.not_hex").into_owned()));
     }
     let by_len = match hex.len() {
         32 => "md5",
@@ -95,14 +102,14 @@ pub fn checksum(input: &str) -> Option<Result<String, String>> {
         64 => "sha-256",
         96 => "sha-384",
         128 => "sha-512",
-        _ => return Some(Err("That checksum has an unusual length; use MD5, SHA-1 or SHA-2".into())),
+        _ => return Some(Err(t!("format.checksum.bad_length").into_owned())),
     };
     let algo = match algo.as_deref() {
         None => by_len.to_string(),
         Some(a) => {
             let a = if a.starts_with("sha") && !a.contains('-') { format!("sha-{}", &a[3..]) } else { a.to_string() };
             if a != by_len {
-                return Some(Err(format!("A {a} digest doesn't have {} characters", hex.len())));
+                return Some(Err(t!("format.checksum.algo_mismatch", algo = a, len = hex.len()).into_owned()));
             }
             a
         }

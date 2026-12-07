@@ -23,6 +23,8 @@ dirs = "6"
 url = "2"
 percent-encoding = "2"
 trash = "5"
+rust-i18n.workspace = true
+sys-locale = "0.3"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

@@ -37,6 +37,9 @@ use ui::AppView;
 use ui::kit::dp;
 use yadm_core::{Engine, Paths, Settings};
 
+// UI strings from `locales/` (see `yadm_core::i18n`).
+rust_i18n::i18n!("../../locales", fallback = "en");
+
 pub fn open_main_window(cx: &mut App) {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::centered(size(dp(1260.), dp(800.)), cx)),
@@ -202,6 +205,7 @@ fn set_menus(cx: &mut App) {
 }
 
 fn main() {
+    yadm_core::i18n::init();
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();

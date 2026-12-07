@@ -25,6 +25,7 @@ base64 = "0.22"
 uuid = { version = "1", features = ["v4", "serde"] }
 async-channel = "2"
 chrono = { version = "0.4", features = ["serde"] }
+rust-i18n = "4"
 
 [profile.dev]
 debug = "line-tables-only"

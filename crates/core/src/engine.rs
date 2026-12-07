@@ -100,6 +100,9 @@ fn s(v: impl ToString) -> Value {
 }
 
 /// File name guessed from a URL's last path segment.
+/// How long a `Started` event waits for aria2 to learn the file's real name.
+const START_NAME_WAIT: Duration = Duration::from_secs(5);
+
 pub fn name_from_uri(uri: &str) -> String {
     if uri.starts_with("magnet:") {
         if let Ok(u) = url::Url::parse(uri) {
@@ -146,6 +149,9 @@ struct Actor {
     schedule_paused: HashSet<String>,
 
     dirty: HashSet<DownloadId>,
+    /// Downloads that went active before aria2 knew their file name: their
+    /// `Started` event waits for the real name (or [`START_NAME_WAIT`]).
+    pending_start: HashMap<DownloadId, Instant>,
     last_flush: Instant,
     visible: bool,
 
@@ -215,6 +221,7 @@ impl Actor {
             schedule_label: None,
             schedule_paused: HashSet::new(),
             dirty: HashSet::new(),
+            pending_start: HashMap::new(),
             last_flush: Instant::now(),
             visible: true,
             bridge: None,
@@ -726,6 +733,9 @@ impl Actor {
             // Only notify on real transitions, not on first sight after launch.
             if prev_state.is_live() {
                 match state {
+                    State::Active if unresolved => {
+                        self.pending_start.insert(id, Instant::now());
+                    }
                     State::Active => self.emit(Event::Started { id, name }).await,
                     State::Completed => self.emit(Event::Completed { id, name }).await,
                     State::Failed => {
@@ -742,6 +752,19 @@ impl Actor {
         } else if state == State::Active {
             self.dirty.insert(d.id.clone());
         }
+
+        // Announce a start held back for its name once aria2 has resolved it.
+        let d = &self.downloads[idx];
+        if let Some(since) = self.pending_start.get(&d.id).copied() {
+            let id = d.id.clone();
+            if state != State::Active {
+                self.pending_start.remove(&id);
+            } else if !unresolved || since.elapsed() >= START_NAME_WAIT {
+                let name = d.name.clone();
+                self.pending_start.remove(&id);
+                self.emit(Event::Started { id, name }).await;
+            }
+        }
     }
 
     fn forget(&mut self, id: &str) {
@@ -752,6 +775,7 @@ impl Actor {
             }
         }
         self.dirty.remove(id);
+        self.pending_start.remove(id);
         if let Err(e) = self.store.delete(id) {
             tracing::error!("store delete failed: {e:#}");
         }

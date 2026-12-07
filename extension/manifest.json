@@ -3,7 +3,7 @@
   "name": "YADM",
   "version": "0.6.0",
   "description": "Send downloads to the YADM download manager.",
-  "permissions": ["downloads", "contextMenus", "cookies", "storage", "notifications", "alarms"],
+  "permissions": ["downloads", "contextMenus", "cookies", "storage"],
   "host_permissions": ["<all_urls>", "http://127.0.0.1/*"],
   "background": { "service_worker": "background.js", "scripts": ["background.js"] },
   "options_page": "options.html",

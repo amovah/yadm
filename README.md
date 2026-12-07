@@ -29,8 +29,9 @@ and dark.
   software, images, torrents), with per-category folders (on by default). **Settings → Folders** can send
   any category to a folder of its own.
 - **Browser integration**: an MV3 extension for Chrome, Edge and Firefox hands downloads to YADM with cookies,
-  referrer and user agent. YADM can ask each time, start them in the background (the browser notifies you when
-  they finish) or add them to the queue.
+  referrer and user agent. YADM can ask each time, start them in the background or add them to the queue.
+- **Notifications**: system notifications when downloads are added, start and finish, whether the window
+  is open, in the background or closed to the tray (each can be turned off in **Settings → General**).
 - **Clipboard monitor**: offers to download links to files, video pages and magnets you copy.
 - **Scheduler**: limit speed or pause everything at certain times.
 - **Bandwidth limits** and seeding ratio for torrents.
@@ -198,16 +199,13 @@ Downloads are cancelled in the browser and sent to YADM. If YADM isn't running, 
 download. **Settings → Browser → When the browser sends a download** decides what happens next:
 
 - **Ask me** shows the New download dialog.
-- **Download now** starts it in the background, ahead of the queue. The extension shows a browser notification
-  when it finishes or fails.
+- **Download now** starts it in the background, ahead of the queue.
 - **Add to queue** puts it at the end of the queue, where it starts once a slot is free.
 
 The link menu's **Download now with YADM** and **Download later with YADM** choose for a single link.
 
-In both background modes YADM posts a system notification saying whether the download started or joined the
-queue (turn it off under **Settings → General**). Like the "Download complete" notice, it's a system
-notification only while YADM is in the background or closed, unless **System notifications while YADM is in
-front** is on. On macOS system notifications need the bundled `YADM.app`.
+The extension doesn't show browser notifications: YADM posts system notifications when the download is
+added, starts and finishes. On macOS they need the bundled `YADM.app`.
 
 `POST /v1/downloads` answers `202 {"id": "…"}` when the download started right away (`{}` otherwise), and
 `POST /v1/downloads/status` with `{"ids": [...]}` reports `{id, name, state, error}` for each id; unknown ids

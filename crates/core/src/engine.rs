@@ -409,6 +409,11 @@ impl Actor {
         let _ = self.ev.send(e).await;
     }
 
+    /// [`Self::emit`] for code that can't await; the channel is unbounded.
+    fn emit_now(&self, e: Event) {
+        let _ = self.ev.try_send(e);
+    }
+
     async fn toast(&self, kind: ToastKind, message: impl Into<String>) {
         self.emit(Event::Toast {
             kind,
@@ -721,6 +726,7 @@ impl Actor {
             // Only notify on real transitions, not on first sight after launch.
             if prev_state.is_live() {
                 match state {
+                    State::Active => self.emit(Event::Started { id, name }).await,
                     State::Completed => self.emit(Event::Completed { id, name }).await,
                     State::Failed => {
                         self.emit(Event::Failed {
@@ -1051,6 +1057,7 @@ impl Actor {
                 };
                 self.store.upsert(&d)?;
                 added.push(d.id.clone());
+                self.emit_now(Event::Added { id: d.id.clone(), name: d.name.clone() });
                 self.downloads.insert(0, d);
                 self.bind_gid(0, gid);
             }
@@ -1334,6 +1341,7 @@ impl Actor {
             ..Default::default()
         };
         self.store.upsert(&d)?;
+        self.emit_now(Event::Added { id: d.id.clone(), name: d.name.clone() });
         self.downloads.insert(0, d);
         self.pump_video();
         Ok(())
@@ -1389,6 +1397,7 @@ impl Actor {
                 d.state = State::Active;
                 d.error = None;
                 d.note = None;
+                let _ = self.ev.try_send(Event::Started { id: d.id.clone(), name: d.name.clone() });
             }
             Err(e) => {
                 d.state = State::Failed;
@@ -1559,10 +1568,6 @@ impl Actor {
             self.emit(Event::BrowserRequest(req)).await;
             return None;
         }
-        let name = req
-            .filename
-            .clone()
-            .unwrap_or_else(|| name_from_uri(&r.url));
         let id = match self.add(req).await {
             Ok(ids) => ids.into_iter().next(),
             Err(e) => {
@@ -1576,17 +1581,6 @@ impl Actor {
             self.handle(Command::Move { id: id.clone(), pos: 0, absolute: true })
                 .await;
         }
-        // aria2 starts it on its own a moment later; predict whether a slot is
-        // free so the notification can say "downloading" rather than "queued".
-        let active = self
-            .downloads
-            .iter()
-            .filter(|d| d.state == State::Active)
-            .count();
-        let started = action == BrowserAction::Now
-            && !self.applied.paused
-            && active < self.settings.max_concurrent.max(1) as usize;
-        self.emit(Event::Handoff { id: id.clone(), name, started }).await;
         self.sync().await;
         (action == BrowserAction::Now).then_some(id)
     }

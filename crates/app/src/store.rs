@@ -7,10 +7,10 @@ use yadm_core::{AddRequest, Command, Download, EngineHandle, Event, Settings, Sn
 pub enum StoreEvent {
     Toast(ToastKind, String),
     Completed { id: String, name: String },
-    Failed { name: String, error: String },
+    Failed { id: String, name: String, error: String },
     BrowserRequest(AddRequest),
-    /// A browser download was added without asking (see [`yadm_core::Event::Handoff`]).
-    Handoff { id: String, name: String, started: bool },
+    Added { id: String, name: String },
+    Started { id: String, name: String },
     /// A browser extension asks to pair (see [`yadm_core::Command::AnswerPair`]).
     PairRequest { id: u64, browser: String },
 }
@@ -73,10 +73,11 @@ impl AppStore {
             }
             Event::Details(_) => {}
             Event::Completed { id, name } => cx.emit(StoreEvent::Completed { id, name }),
-            Event::Failed { name, error, .. } => cx.emit(StoreEvent::Failed { name, error }),
+            Event::Failed { id, name, error } => cx.emit(StoreEvent::Failed { id, name, error }),
             Event::Toast { kind, message } => cx.emit(StoreEvent::Toast(kind, message)),
             Event::BrowserRequest(req) => cx.emit(StoreEvent::BrowserRequest(req)),
-            Event::Handoff { id, name, started } => cx.emit(StoreEvent::Handoff { id, name, started }),
+            Event::Added { id, name } => cx.emit(StoreEvent::Added { id, name }),
+            Event::Started { id, name } => cx.emit(StoreEvent::Started { id, name }),
             Event::PairRequest { id, browser } => cx.emit(StoreEvent::PairRequest { id, browser }),
             Event::SettingsChanged(s) => {
                 self.settings = *s;

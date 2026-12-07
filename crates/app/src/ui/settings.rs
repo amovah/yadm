@@ -644,21 +644,21 @@ impl SettingsView {
             }
             Section::General => {
                 let mut rows = vec![
-                    Self::row("Notify when downloads finish", None, "notification alert complete", self.switch("notify", s.notify_on_complete, cx, |s, v| s.notify_on_complete = v), cx),
                     Self::row(
-                        "Notify when the browser adds a download",
-                        Some("In “Download now” or “Add to queue” mode: says whether it started or joined the queue"),
-                        "notification alert browser extension queue started",
-                        self.switch("notify-handoff", s.notify_on_handoff, cx, |s, v| s.notify_on_handoff = v),
+                        "Notify when downloads are added",
+                        Some("From the app or the browser"),
+                        "notification alert system add added queue browser",
+                        self.switch("notify-add", s.notify_on_add, cx, |s, v| s.notify_on_add = v),
                         cx,
                     ),
                     Self::row(
-                        "System notifications while YADM is in front",
-                        Some("Otherwise they're posted only when YADM is in the background or closed"),
-                        "notification alert system os focused always",
-                        self.switch("notify-focused", s.notify_when_focused, cx, |s, v| s.notify_when_focused = v),
+                        "Notify when downloads start",
+                        None,
+                        "notification alert system start started downloading",
+                        self.switch("notify-start", s.notify_on_start, cx, |s, v| s.notify_on_start = v),
                         cx,
                     ),
+                    Self::row("Notify when downloads finish", None, "notification alert system complete", self.switch("notify", s.notify_on_complete, cx, |s, v| s.notify_on_complete = v), cx),
                 ];
                 // Without a tray there's no way back to a closed window, so closing quits.
                 if crate::platform::HAS_TRAY {

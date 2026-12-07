@@ -1,40 +1,74 @@
-//! Download notifications: finished downloads and browser hand-offs.
+//! System notifications for downloads: added, started, finished, failed.
 //!
-//! They are handled here, not in the main window, because the window may be
-//! closed into the tray, which is exactly when they matter most. While the
-//! window exists they show as an in-app toast; a system notification is added
-//! when YADM is in the background (or always, with `notify_when_focused`), and
-//! is the only one when the window is closed.
+//! Handled at app level rather than in the main window, so they're posted
+//! whether the window is in front, in the background or closed into the tray.
+//! They always go to the OS notification center; only where YADM can't post
+//! one (a macOS build outside `YADM.app`) do they fall back to in-app toasts.
+//!
+//! A download that starts right after it's added only says "Downloading":
+//! "added" waits [`ADD_GRACE`] and is dropped if the download started by then.
+//! Several downloads added or started together share one notification.
 
 use crate::store::{AppStore, StoreEvent};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
+use std::time::Duration;
+
+/// How long an added download may take to start before "added" is shown.
+const ADD_GRACE: Duration = Duration::from_millis(2500);
+/// Starts this close together are announced together.
+const START_BATCH: Duration = Duration::from_millis(700);
+
+/// Downloads waiting to be announced, as `(id, name)`.
+#[derive(Default)]
+struct Pending {
+    added: Vec<(String, String)>,
+    started: Vec<(String, String)>,
+    added_flush: Option<Task<()>>,
+    started_flush: Option<Task<()>>,
+}
+
+impl Global for Pending {}
+
+impl Pending {
+    fn forget(&mut self, id: &str) {
+        self.added.retain(|(i, _)| i != id);
+        self.started.retain(|(i, _)| i != id);
+    }
+}
+
+/// Identifies YADM's notifications, so one for the same download replaces the last.
+struct DownloadNote;
 
 pub fn init(cx: &mut App) {
+    cx.set_global(Pending::default());
     let store = AppStore::global(cx);
     cx.subscribe(&store, |store, ev, cx| {
-        let settings = store.read(cx).settings();
+        let s = store.read(cx).settings();
+        let (on_add, on_start, on_complete) = (s.notify_on_add, s.notify_on_start, s.notify_on_complete);
         match ev {
-            StoreEvent::Completed { id, name } if settings.notify_on_complete => {
-                let tag = format!("complete-{id}");
-                let id = id.clone();
-                let toast = Notification::success(name.clone()).title("Download complete").action(move |_, _, _| {
-                    let id = id.clone();
-                    Button::new("reveal").label(crate::platform::REVEAL).on_click(move |_, _, cx| {
-                        let store = AppStore::global(cx);
-                        if let Some(p) = store.read(cx).download(&id).and_then(|d| d.local_path()) {
-                            crate::platform::reveal(cx, &p);
-                        }
-                    })
-                });
-                post(cx, tag, "Download complete", name, toast);
+            StoreEvent::Added { id, name } if on_add => {
+                cx.global_mut::<Pending>().added.push((id.clone(), name.clone()));
+                schedule(cx, ADD_GRACE, |p| &mut p.added_flush, flush_added);
             }
-            StoreEvent::Handoff { id, name, started } if settings.notify_on_handoff => {
-                let title = if *started { "Downloading" } else { "Added to queue" };
-                let toast = Notification::info(name.clone()).title(title);
-                post(cx, format!("handoff-{id}"), title, name, toast);
+            StoreEvent::Started { id, name } if on_start => {
+                let pending = cx.global_mut::<Pending>();
+                pending.forget(id);
+                pending.started.push((id.clone(), name.clone()));
+                schedule(cx, START_BATCH, |p| &mut p.started_flush, flush_started);
+            }
+            StoreEvent::Completed { id, name } => {
+                cx.global_mut::<Pending>().forget(id);
+                if on_complete {
+                    post(cx, id, Notification::success, "Download complete", name, Some(id.clone()));
+                }
+            }
+            StoreEvent::Failed { id, name, error } => {
+                cx.global_mut::<Pending>().forget(id);
+                let body = if error.is_empty() { name.clone() } else { format!("{name}: {error}") };
+                post(cx, id, Notification::error, "Download failed", &body, None);
             }
             _ => {}
         }
@@ -42,26 +76,87 @@ pub fn init(cx: &mut App) {
     .detach();
 }
 
-/// Shows `toast` in the main window, if there is one, and posts the system
-/// notification when the window is closed, in the background, or the user
-/// wants it always.
-fn post(cx: &mut App, tag: String, title: &str, body: &str, toast: Notification) {
-    let always = AppStore::global(cx).read(cx).settings().notify_when_focused;
-    let system = crate::platform::system_notifications();
-    let shown = cx.windows().first().is_some_and(|w| {
-        w.update(cx, |_, window, cx| {
-            // gpui-kit posts the system copy itself, so a click brings the window back.
-            let toast = if system && (always || !window.is_window_active()) { toast.in_app_and_system() } else { toast };
-            window.push_notification(toast, cx);
-        })
-        .is_ok()
+/// Runs `flush` after `delay`, unless a flush is already on its way.
+fn schedule(cx: &mut App, delay: Duration, slot: fn(&mut Pending) -> &mut Option<Task<()>>, flush: fn(&mut App)) {
+    if slot(cx.global_mut::<Pending>()).is_some() {
+        return;
+    }
+    let task = cx.spawn(async move |cx| {
+        cx.background_executor().timer(delay).await;
+        cx.update(|cx| {
+            *slot(cx.global_mut::<Pending>()) = None;
+            flush(cx);
+        });
     });
-    if !shown && system {
-        cx.show_system_notification(SystemNotification {
-            tag: format!("yadm-{tag}").into(),
-            title: title.to_string().into(),
-            body: body.to_string().into(),
-            actions: vec![],
+    *slot(cx.global_mut::<Pending>()) = Some(task);
+}
+
+fn flush_added(cx: &mut App) {
+    let added = std::mem::take(&mut cx.global_mut::<Pending>().added);
+    match added.as_slice() {
+        [] => {}
+        [(id, name)] => post(cx, id, Notification::info, "Download added", name, None),
+        [(id, _), ..] => {
+            let title = format!("{} downloads added", added.len());
+            post(cx, &format!("added-{id}"), Notification::info, &title, &summary(&added), None);
+        }
+    }
+}
+
+fn flush_started(cx: &mut App) {
+    let started = std::mem::take(&mut cx.global_mut::<Pending>().started);
+    match started.as_slice() {
+        [] => {}
+        [(id, name)] => post(cx, id, Notification::info, "Downloading", name, None),
+        [(id, _), ..] => {
+            let title = format!("Downloading {} files", started.len());
+            post(cx, &format!("started-{id}"), Notification::info, &title, &summary(&started), None);
+        }
+    }
+}
+
+/// "a, b, c and 4 more".
+fn summary(items: &[(String, String)]) -> String {
+    const SHOWN: usize = 3;
+    let names: Vec<&str> = items.iter().take(SHOWN).map(|(_, n)| n.as_str()).collect();
+    let mut text = names.join(", ");
+    if items.len() > SHOWN {
+        text.push_str(&format!(" and {} more", items.len() - SHOWN));
+    }
+    text
+}
+
+/// Posts to the OS notification center. Through the main window when there is
+/// one, so a click brings it forward; directly when it's closed. `reveal` adds
+/// a Reveal button to the in-app fallback.
+fn post(cx: &mut App, key: &str, kind: fn(String) -> Notification, title: &str, body: &str, reveal: Option<String>) {
+    let tag = format!("yadm-{key}");
+    let system = crate::platform::system_notifications();
+    let window = cx.windows().first().copied();
+    let Some(window) = window else {
+        if system {
+            cx.show_system_notification(SystemNotification {
+                tag: tag.into(),
+                title: title.to_string().into(),
+                body: body.to_string().into(),
+                actions: vec![],
+            });
+        }
+        return;
+    };
+    let mut note = kind(body.to_string()).id1::<DownloadNote>(ElementId::Name(tag.into())).title(title.to_string());
+    if system {
+        note = note.system();
+    } else if let Some(id) = reveal {
+        note = note.action(move |_, _, _| {
+            let id = id.clone();
+            Button::new("reveal").label(crate::platform::REVEAL).on_click(move |_, _, cx| {
+                let store = AppStore::global(cx);
+                if let Some(p) = store.read(cx).download(&id).and_then(|d| d.local_path()) {
+                    crate::platform::reveal(cx, &p);
+                }
+            })
         });
     }
+    window.update(cx, |_, window, cx| window.push_notification(note, cx)).ok();
 }

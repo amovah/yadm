@@ -358,12 +358,16 @@ pub enum Event {
     },
     /// A browser extension asked to download something and the user wants to confirm it.
     BrowserRequest(AddRequest),
-    /// A browser extension's download was added without asking. `started`
-    /// is whether it should be downloading now rather than waiting in the queue.
-    Handoff {
+    /// A download was added, from the app or the browser.
+    Added {
         id: DownloadId,
         name: String,
-        started: bool,
+    },
+    /// A download began transferring: right after it was added, or once it
+    /// left the queue or was resumed.
+    Started {
+        id: DownloadId,
+        name: String,
     },
     /// A browser extension wants to pair; answer with [`Command::AnswerPair`].
     PairRequest {

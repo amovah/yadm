@@ -67,80 +67,8 @@ async function send(payload) {
   let res = cfg.token ? await post(cfg, cfg.token, payload) : null;
   if (!res || res.status === 401) res = await post(cfg, await pair(), payload);
   if (res.status !== 202) throw new Error(`YADM answered ${res.status}`);
-  // YADM answers with an id when it started the download right away.
-  const { id } = await res.json().catch(() => ({}));
-  if (id) await track(id);
+  // YADM itself tells the user, with system notifications, when it starts and finishes.
 }
-
-// ---- completion notifications ---------------------------------------------
-// Downloads YADM started right away are polled until they finish. Polling runs
-// every few seconds while the service worker is awake; an alarm wakes it
-// up again after the browser suspends it.
-
-const POLL_MS = 3000;
-const ALARM = "yadm-poll";
-let pollTimer = null;
-
-async function pending() {
-  return (await chrome.storage.local.get({ pending: [] })).pending;
-}
-
-async function track(id) {
-  const ids = await pending();
-  if (!ids.includes(id)) await chrome.storage.local.set({ pending: [...ids, id] });
-  chrome.alarms.create(ALARM, { periodInMinutes: 0.5 });
-  schedulePoll();
-}
-
-function schedulePoll() {
-  clearTimeout(pollTimer);
-  pollTimer = setTimeout(poll, POLL_MS);
-}
-
-function notify(title, message) {
-  chrome.notifications.create({ type: "basic", iconUrl: "icon.png", title, message });
-}
-
-let polling = false;
-async function poll() {
-  if (polling) return;
-  polling = true;
-  try {
-    const ids = await pending();
-    if (!ids.length) {
-      chrome.alarms.clear(ALARM);
-      return;
-    }
-    const cfg = await config();
-    const res = await fetch(`http://127.0.0.1:${cfg.port}/v1/downloads/status`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.token}` },
-      body: JSON.stringify({ ids }),
-    });
-    if (!res.ok) throw new Error(`YADM answered ${res.status}`);
-    const done = new Set();
-    for (const d of await res.json()) {
-      if (d.state === "completed") notify("Download finished", d.name);
-      else if (d.state === "failed") notify("Download failed", d.error ? `${d.name}: ${d.error}` : d.name);
-      else if (d.state !== "removed") continue;
-      done.add(d.id);
-    }
-    // Ids added while this poll was in flight stay.
-    const left = (await pending()).filter((id) => !done.has(id));
-    await chrome.storage.local.set({ pending: left });
-    if (left.length) schedulePoll();
-    else chrome.alarms.clear(ALARM);
-  } catch (e) {
-    // YADM is closed or restarting: keep the ids and try again on the next alarm.
-    console.warn("YADM status check failed:", e);
-  } finally {
-    polling = false;
-  }
-}
-
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === ALARM) poll();
-});
 
 async function buildPayload(url, extra = {}) {
   return {
@@ -197,6 +125,8 @@ chrome.runtime.onInstalled.addListener(async () => {
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({ id: "yadm-now", title: "Download now with YADM", contexts });
   chrome.contextMenus.create({ id: "yadm-later", title: "Download later with YADM", contexts });
+  // Left over from versions that tracked downloads to notify in the browser.
+  await chrome.storage.local.remove("pending");
   // Connect right away if YADM is running; otherwise the first download does it.
   if (!(await config()).token) pair().catch(() => {});
 });
@@ -215,9 +145,6 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   try {
     await send(await buildPayload(url, { referrer: tab?.url, action }));
   } catch (e) {
-    notify("YADM", String(e.message || e));
+    console.warn("YADM didn't take the link:", e);
   }
 });
-
-// Pick up where polling left off when the browser starts.
-chrome.runtime.onStartup.addListener(poll);

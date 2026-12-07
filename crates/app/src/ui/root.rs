@@ -222,8 +222,7 @@ impl AppView {
                 ToastKind::Error => Notification::error(msg.clone()),
             },
             // Posted by `crate::notify`, which also covers a closed window.
-            StoreEvent::Completed { .. } | StoreEvent::Handoff { .. } => return,
-            StoreEvent::Failed { name, error } => Notification::error(error.clone()).title(format!("{name} failed")),
+            StoreEvent::Completed { .. } | StoreEvent::Failed { .. } | StoreEvent::Added { .. } | StoreEvent::Started { .. } => return,
             StoreEvent::BrowserRequest(req) => {
                 cx.activate(true);
                 window.activate_window();

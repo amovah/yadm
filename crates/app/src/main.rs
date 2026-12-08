@@ -173,6 +173,9 @@ pub fn set_language(preference: Option<&str>, cx: &mut App) {
     yadm_core::i18n::set(preference);
     ui::kit::sync_direction();
     set_menus(cx);
+    // Persian and Arabic use a different interface font.
+    let pref = AppStore::global(cx).read(cx).settings().theme;
+    theme::apply(pref, cx);
     cx.refresh_windows();
 }
 

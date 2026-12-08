@@ -1,20 +1,20 @@
-//! Linear-style theme for gpui-component, loaded from `themes/linear.json`.
+//! Workbench theme for gpui-component, loaded from `themes/workbench.json`.
 
 use gpui_kit::component::notification::NotificationSettings;
 use gpui_kit::component::{Theme, ThemeMode, ThemeRegistry};
 use gpui_kit::{App, Hsla, WindowAppearance, px, rgb};
 use yadm_core::ThemePref;
 
-const LINEAR: &str = include_str!("../../../themes/linear.json");
+const WORKBENCH: &str = include_str!("../../../themes/workbench.json");
 
 pub fn init(pref: ThemePref, cx: &mut App) {
-    if let Err(e) = ThemeRegistry::global_mut(cx).load_themes_from_str(LINEAR) {
-        tracing::error!("failed to load Linear theme: {e:#}");
+    if let Err(e) = ThemeRegistry::global_mut(cx).load_themes_from_str(WORKBENCH) {
+        tracing::error!("failed to load Workbench theme: {e:#}");
         return;
     }
     let themes = ThemeRegistry::global(cx).themes().clone();
-    let light = themes.get("Linear Light").cloned();
-    let dark = themes.get("Linear Dark").cloned();
+    let light = themes.get("Workbench Light").cloned();
+    let dark = themes.get("Workbench Dark").cloned();
     Theme::update(cx, |theme| {
         if let Some(l) = light {
             theme.light_theme = l;
@@ -41,8 +41,11 @@ pub fn apply(pref: ThemePref, cx: &mut App) {
     // derived from `font_size`, so this scales them along with the text.
     let scale = crate::ui::kit::ui_scale();
     let theme = Theme::global_mut(cx);
-    theme.font_size = px(14. * scale);
+    theme.font_size = px(15. * scale);
     theme.mono_font_size = px(13. * scale);
+    // Persian and Arabic need Plex Sans Arabic, which also covers Latin text.
+    theme.font_family = crate::fonts::sans().into();
+    theme.mono_font_family = crate::fonts::MONO.into();
     // Start the toast stack below the list toolbar, leaving room above it for
     // the "Clear all" pill, so neither covers the toolbar's buttons.
     theme.notification.margins.top = NotificationSettings::default().margins.top
@@ -50,21 +53,40 @@ pub fn apply(pref: ThemePref, cx: &mut App) {
     cx.refresh_windows();
 }
 
-/// Status colors used for rings, chips and progress bars.
+/// Workbench colors beyond the gpui-component theme: status colors for
+/// dots, bars and the piece map, plus the soft fills behind them.
 pub struct Palette {
     pub accent: Hsla,
+    /// Accent for text on light surfaces (percentages, links).
+    pub accent_ink: Hsla,
+    /// Background of the selected row.
+    pub accent_soft: Hsla,
+    /// Pieces being downloaded right now.
+    pub accent_light: Hsla,
     pub green: Hsla,
     pub yellow: Hsla,
+    /// The limit line and other warnings written as text.
+    pub yellow_ink: Hsla,
     pub red: Hsla,
+    /// Empty part of progress bars and missing pieces.
+    pub track: Hsla,
+    /// Stat tiles and other quiet panels.
+    pub tile: Hsla,
 }
 
 pub fn palette(cx: &App) -> Palette {
     let dark = Theme::global(cx).is_dark();
     let c = |d: u32, l: u32| -> Hsla { rgb(if dark { d } else { l }).into() };
     Palette {
-        accent: c(0x5E6AD2, 0x5E6AD2),
-        green: c(0x4CB782, 0x3BA16C),
-        yellow: c(0xF2C94C, 0xD99A1E),
-        red: c(0xEB5757, 0xE5484D),
+        accent: c(0xF97316, 0xEA580C),
+        accent_ink: c(0xFDBA74, 0xC2410C),
+        accent_soft: c(0x2A1A0E, 0xFFF7ED),
+        accent_light: c(0x9A4A16, 0xFDBA74),
+        green: c(0x22C55E, 0x16A34A),
+        yellow: c(0xEAB308, 0xCA8A04),
+        yellow_ink: c(0xFACC15, 0xB45309),
+        red: c(0xEF4444, 0xDC2626),
+        track: c(0x262626, 0xEFEFED),
+        tile: c(0x212121, 0xF7F7F5),
     }
 }

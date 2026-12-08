@@ -10,11 +10,16 @@ use yadm_core::{Category, Download, State};
 
 pub const ROW_H: f32 = 40.;
 
-/// Whether the UI runs right to left (Persian, Arabic). The language is
-/// fixed for the session, so this is read once.
+static RTL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the UI runs right to left (Persian, Arabic).
 pub fn rtl() -> bool {
-    static RTL: std::sync::LazyLock<bool> = std::sync::LazyLock::new(yadm_core::i18n::is_rtl);
-    *RTL
+    RTL.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Picks up the current language's direction; call after changing it.
+pub fn sync_direction() {
+    RTL.store(yadm_core::i18n::is_rtl(), std::sync::atomic::Ordering::Relaxed);
 }
 
 /// A row that mirrors in right-to-left languages: children run from the

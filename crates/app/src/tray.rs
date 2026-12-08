@@ -75,12 +75,19 @@ pub fn start(cx: &mut App) {
     let store = AppStore::global(cx);
     cx.spawn(async move |cx: &mut AsyncApp| {
         let mut tray: Option<(Tray, Vec<(tray_icon::menu::MenuId, &'static str)>)> = None;
+        let mut lang = yadm_core::i18n::locale();
         loop {
             cx.background_executor().timer(Duration::from_millis(400)).await;
             let keep = cx.update(|cx| {
                 let s = store.read(cx);
                 let want = s.settings().show_tray;
                 let (dl, active) = (s.snapshot().global.dl_speed, s.snapshot().global.active > 0);
+                // The menu's labels are fixed once built: rebuild it in the new language.
+                let now = yadm_core::i18n::locale();
+                if now != lang {
+                    lang = now;
+                    tray = None;
+                }
                 match (&mut tray, want) {
                     (None, true) => match Tray::new() {
                         Ok(t) => tray = Some(t),

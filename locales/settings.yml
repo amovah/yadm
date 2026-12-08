@@ -405,6 +405,33 @@ settings.folders.reset:
 
 # ---- Appearance ------------------------------------------------------------
 
+settings.appearance.language:
+  en: "Language"
+  es: "Idioma"
+  pt-BR: "Idioma"
+  de: "Sprache"
+  ru: "Язык"
+  zh-CN: "语言"
+  fa: "زبان"
+  ar: "اللغة"
+settings.appearance.language_desc:
+  en: "The language YADM is shown in"
+  es: "El idioma en que se muestra YADM"
+  pt-BR: "O idioma em que o YADM é exibido"
+  de: "Die Sprache, in der YADM angezeigt wird"
+  ru: "Язык интерфейса YADM"
+  zh-CN: "YADM 界面显示的语言"
+  fa: "زبانی که YADM با آن نمایش داده می‌شود"
+  ar: "اللغة التي يُعرض بها YADM"
+settings.appearance.language_system:
+  en: "System (%{name})"
+  es: "Sistema (%{name})"
+  pt-BR: "Sistema (%{name})"
+  de: "System (%{name})"
+  ru: "Системный (%{name})"
+  zh-CN: "跟随系统（%{name}）"
+  fa: "زبان سیستم (%{name})"
+  ar: "لغة النظام (%{name})"
 settings.appearance.theme:
   en: "Theme"
   es: "Tema"

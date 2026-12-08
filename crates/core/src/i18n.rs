@@ -1,4 +1,5 @@
-//! UI language: picks one of the shipped translations from the OS locale.
+//! UI language: one of the shipped translations, chosen in Settings or
+//! picked from the OS locale.
 //!
 //! Strings live in `locales/*.yml` at the workspace root (rust-i18n's
 //! `_version: 2` format: every key lists all languages side by side). Each
@@ -11,16 +12,48 @@ use crate::{_rust_i18n_translate, _rust_i18n_try_translate};
 /// Languages with a translation, as rust-i18n locale tags.
 pub const SUPPORTED: [&str; 8] = ["en", "es", "pt-BR", "de", "ru", "zh-CN", "fa", "ar"];
 
-/// Sets the UI language from the OS locale; anything unsupported gets English.
-/// `YADM_LOCALE` overrides it (for testing a translation without changing the
-/// system language).
-pub fn init() {
-    let requested = std::env::var("YADM_LOCALE")
-        .ok()
-        .filter(|l| !l.is_empty())
-        .or_else(sys_locale::get_locale)
-        .unwrap_or_default();
-    rust_i18n::set_locale(resolve(&requested));
+/// Languages offered in Settings: locale tag and the language's own name.
+pub const LANGUAGES: [(&str, &str); 8] = [
+    ("en", "English"),
+    ("es", "Español"),
+    ("pt-BR", "Português (Brasil)"),
+    ("de", "Deutsch"),
+    ("ru", "Русский"),
+    ("zh-CN", "简体中文"),
+    ("fa", "فارسی"),
+    ("ar", "العربية"),
+];
+
+/// Sets the UI language at startup: `YADM_LOCALE` (for testing a translation
+/// without touching settings), then the user's choice, then the OS locale.
+pub fn init(preference: Option<&str>) {
+    match std::env::var("YADM_LOCALE").ok().filter(|l| !l.is_empty()) {
+        Some(forced) => rust_i18n::set_locale(resolve(&forced)),
+        None => set(preference),
+    }
+}
+
+/// Switches the UI language: a tag from [`LANGUAGES`], or `None` (or an
+/// unknown tag) to follow the OS locale.
+pub fn set(preference: Option<&str>) {
+    rust_i18n::set_locale(effective(preference));
+}
+
+/// The language a preference resolves to.
+pub fn effective(preference: Option<&str>) -> &'static str {
+    preference
+        .and_then(|p| SUPPORTED.into_iter().find(|s| *s == p))
+        .unwrap_or_else(system)
+}
+
+/// The supported language closest to the OS locale.
+pub fn system() -> &'static str {
+    resolve(&sys_locale::get_locale().unwrap_or_default())
+}
+
+/// The language's own name ("Deutsch"), for a tag from [`LANGUAGES`].
+pub fn native_name(tag: &str) -> &'static str {
+    LANGUAGES.iter().find(|(t, _)| *t == tag).map_or("English", |(_, n)| n)
 }
 
 /// Maps an OS locale (`pt_BR.UTF-8`, `zh-Hans-CN`, `fa-IR`, `de`…) to the
@@ -128,6 +161,14 @@ mod tests {
         assert_eq!(rust_i18n::t!("format.relative.now", locale = "fa"), "اکنون");
         assert_eq!(rust_i18n::t!("format.month.3", locale = "de"), "März");
         assert_eq!(rust_i18n::t!("format.relative.now", locale = "ja"), "now");
+    }
+
+    #[test]
+    fn preference_beats_system() {
+        assert_eq!(effective(Some("fa")), "fa");
+        assert_eq!(effective(Some("xx")), system());
+        assert_eq!(effective(None), system());
+        assert!(LANGUAGES.iter().map(|(t, _)| *t).eq(SUPPORTED));
     }
 
     #[test]

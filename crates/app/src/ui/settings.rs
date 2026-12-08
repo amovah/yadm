@@ -38,6 +38,13 @@ pub struct SetVideoOption {
     pub value: Option<String>,
 }
 
+/// Picks the UI language: a tag from `i18n::LANGUAGES`, or `None` for the system's.
+#[derive(Clone, PartialEq, Debug, serde::Deserialize, schemars::JsonSchema, Action)]
+#[action(namespace = yadm_settings)]
+pub struct SetLanguage {
+    pub language: Option<String>,
+}
+
 /// Picks what happens to downloads the browser hands over.
 #[derive(Clone, PartialEq, Debug, serde::Deserialize, schemars::JsonSchema, Action)]
 #[action(namespace = yadm_settings)]
@@ -84,6 +91,9 @@ const COOKIE_BROWSERS: [(&str, &str); 7] = [
 /// Asks the owner to leave settings.
 pub enum SettingsEvent {
     Close,
+    /// The UI language changed; views holding translated text in state
+    /// (input placeholders) rebuild it.
+    LanguageChanged,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -323,6 +333,10 @@ impl SettingsView {
         this
     }
 
+    pub fn section(&self) -> Section {
+        self.section
+    }
+
     pub fn select(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
         self.section = section;
         if !self.query.is_empty() {
@@ -465,9 +479,14 @@ impl SettingsView {
     }
 
     fn save(&mut self, s: Settings, _window: &mut Window, cx: &mut Context<Self>) {
+        let language_changed = s.language != self.draft.language;
         self.draft = s.clone();
         crate::ui::kit::set_ui_scale(s.ui_scale);
         crate::theme::apply(s.theme, cx);
+        if language_changed {
+            crate::set_language(s.language.as_deref(), cx);
+            cx.emit(SettingsEvent::LanguageChanged);
+        }
         AppStore::global(cx).update(cx, |store, cx| store.update_settings(s, cx));
         cx.notify();
     }
@@ -752,7 +771,22 @@ impl SettingsView {
                         this.edit(window, cx, |s| s.ui_scale = v);
                     }));
                 let auto = t!("settings.appearance.size_desc", percent = format!("{:.0}", crate::platform::system_ui_scale() * 100.)).into_owned();
+                let language = s.language.clone();
+                let system = yadm_core::i18n::native_name(yadm_core::i18n::system());
+                let system_label = t!("settings.appearance.language_system", name = system).into_owned();
+                let language_label = match &language {
+                    Some(tag) => yadm_core::i18n::native_name(tag).to_string(),
+                    None => system_label.clone(),
+                };
+                let language_picker = Button::new("language").small().label(language_label).dropdown_menu(move |menu, _, _| {
+                    let menu = menu.menu_with_check(system_label.clone(), language.is_none(), Box::new(SetLanguage { language: None })).separator();
+                    yadm_core::i18n::LANGUAGES.iter().fold(menu, |menu, (tag, name)| {
+                        menu.menu_with_check(*name, language.as_deref() == Some(*tag), Box::new(SetLanguage { language: Some((*tag).into()) }))
+                    })
+                }).pressable("language");
                 let mut rows = vec![
+                    // English keywords too, so someone stuck in a language they can't read still finds it.
+                    Self::row(&t!("settings.appearance.language"), Some(&t!("settings.appearance.language_desc")), "language translation locale idioma sprache язык 语言 زبان لغة", language_picker, cx),
                     Self::row(&t!("settings.appearance.theme"), Some(&t!("settings.appearance.theme_desc")), "appearance dark mode light mode color", theme_picker, cx),
                     Self::row(&t!("settings.appearance.size"), Some(&auto), "scale zoom font text size bigger smaller dpi", size_picker, cx),
                 ];
@@ -1111,6 +1145,10 @@ impl Render for SettingsView {
                     "quality" => s.video.default_quality = a.value.unwrap_or_else(|| "1080".into()),
                     _ => s.video.cookies_from_browser = a.value,
                 });
+            }))
+            .on_action(cx.listener(|this, a: &SetLanguage, window, cx| {
+                let language = a.language.clone();
+                this.edit(window, cx, |s| s.language = language);
             }))
             .on_action(cx.listener(|this, a: &SetBrowserAction, window, cx| {
                 if let Some((action, ..)) = BROWSER_ACTIONS.iter().find(|(_, k, _)| *k == a.action) {

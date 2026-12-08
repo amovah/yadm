@@ -111,6 +111,8 @@ pub struct Settings {
     /// Interface size multiplier; `None` follows the system (GNOME's text
     /// scaling on Linux, 1.0 elsewhere since macOS/Windows scale natively).
     pub ui_scale: Option<f32>,
+    /// UI language as a locale tag from `i18n::LANGUAGES`; `None` follows the system.
+    pub language: Option<String>,
     pub schedule: Vec<ScheduleRule>,
     /// Raw aria2 options applied globally (advanced).
     pub aria2_options: BTreeMap<String, String>,
@@ -141,6 +143,7 @@ impl Default for Settings {
             launch_at_login: false,
             theme: ThemePref::System,
             ui_scale: None,
+            language: None,
             schedule: vec![],
             aria2_options: BTreeMap::new(),
         }

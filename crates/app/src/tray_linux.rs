@@ -119,6 +119,7 @@ pub fn start(cx: &mut App) {
         let mut failed = false;
         let mut retry_at = started;
         let mut last_speed = String::new();
+        let mut lang = yadm_core::i18n::locale();
         loop {
             cx.background_executor().timer(Duration::from_millis(400)).await;
             cx.update(|cx| {
@@ -152,9 +153,12 @@ pub fn start(cx: &mut App) {
                 }
                 ACTIVE.store(tray.is_some(), Ordering::Relaxed);
                 let Some((handle, rx)) = &tray else { return };
-                if speed != last_speed {
+                // ksni asks for the menu again after an update, in the new language.
+                let now = yadm_core::i18n::locale();
+                if speed != last_speed || now != lang {
                     handle.update(|t| t.speed = speed.clone());
                     last_speed = speed;
+                    lang = now;
                 }
                 let clicks: Vec<Click> = rx.try_iter().collect();
                 for click in clicks {

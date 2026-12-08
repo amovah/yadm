@@ -164,6 +164,17 @@ fn quit(cx: &mut App) {
     cx.quit();
 }
 
+/// Switches the UI language while running: menus are rebuilt and every window
+/// redrawn (the tray notices on its next tick). Views that keep text in state,
+/// such as input placeholders, refresh themselves on
+/// `SettingsEvent::LanguageChanged`.
+pub fn set_language(preference: Option<&str>, cx: &mut App) {
+    yadm_core::i18n::set(preference);
+    ui::kit::sync_direction();
+    set_menus(cx);
+    cx.refresh_windows();
+}
+
 fn set_menus(cx: &mut App) {
     cx.set_menus([
         Menu {
@@ -206,7 +217,6 @@ fn set_menus(cx: &mut App) {
 }
 
 fn main() {
-    yadm_core::i18n::init();
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
@@ -216,6 +226,8 @@ fn main() {
 
     let paths = Paths::system();
     let settings = Settings::load(&paths.settings());
+    yadm_core::i18n::init(settings.language.as_deref());
+    ui::kit::sync_direction();
     autostart::sync(settings.launch_at_login);
     // Launched by the login item: start in the background.
     let hidden = std::env::args().skip(1).any(|a| a == autostart::HIDDEN_ARG);

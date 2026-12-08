@@ -312,6 +312,21 @@ impl AppView {
         self.order = order;
     }
 
+    /// Rebuilds what was translated once and kept: the search placeholder and
+    /// the settings view (its inputs' placeholders), reopened on the same page.
+    fn language_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let placeholder = t!("list.search_placeholder").into_owned();
+        self.search.update(cx, |s, cx| s.set_placeholder(placeholder, window, cx));
+        if let Some(old) = self.settings_view.take() {
+            let section = old.read(cx).section();
+            self.set_nav(Nav::Settings, window, cx);
+            if let Some(view) = &self.settings_view {
+                view.update(cx, |v, cx| v.select(section, window, cx));
+            }
+        }
+        cx.notify();
+    }
+
     pub(super) fn set_nav(&mut self, nav: Nav, window: &mut Window, cx: &mut Context<Self>) {
         if nav == Nav::Settings && self.nav != Nav::Settings {
             self.prev_nav = self.nav;
@@ -324,6 +339,7 @@ impl AppView {
                     let v = cx.new(|cx| SettingsView::new(window, cx));
                     self._subscriptions.push(cx.subscribe_in(&v, window, |this, _, ev, window, cx| match ev {
                         SettingsEvent::Close => this.set_nav(this.prev_nav, window, cx),
+                        SettingsEvent::LanguageChanged => this.language_changed(window, cx),
                     }));
                     self.settings_view = Some(v.clone());
                     v

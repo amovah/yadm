@@ -40,7 +40,8 @@ and dark.
 - **Keyboard first**: almost everything has a shortcut, plus a fuzzy command palette.
 - **Interface size**: follows the system (including GNOME's text scaling on Linux) or 90–150%.
 - **Languages**: English, Spanish, Brazilian Portuguese, German, Russian, Simplified Chinese, Persian and
-  Arabic, picked from the system language, with a mirrored layout for Persian and Arabic. The translations
+  Arabic, following the system language or chosen in **Settings → Appearance**; switching applies at once,
+  with a mirrored layout for Persian and Arabic. The translations
   were drafted by machine; corrections from native speakers are welcome in `locales/`.
 
 ## Platforms
@@ -244,7 +245,8 @@ Per-OS differences live in `crates/app/src/platform.rs`. All UI sizes go through
 interface scales as one.
 
 UI text comes from `locales/*.yml` through `t!("key")`, or `yadm_core::i18n::tn("key", n)` for counts, which
-picks the language's plural form. The language follows the OS (`YADM_LOCALE=fa` overrides it for testing);
+picks the language's plural form. The language follows the OS unless chosen in Settings (`YADM_LOCALE=fa`
+overrides both for testing);
 `cargo test -p yadm-core i18n` fails if a language is missing a key. Rows use `ui::kit::h_flex()` and the
 `ui::kit::Mirror` helpers (`ps`/`pe`, `text_end`…) so the layout mirrors in right-to-left languages.
 

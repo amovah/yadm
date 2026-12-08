@@ -113,6 +113,9 @@ jobs:
           merge-multiple: true
           # Archives were uploaded as-is; keep them packed.
           skip-decompress: true
+      # YADM's self-update refuses a download that isn't listed here.
+      - name: Checksums
+        run: cd assets && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
       - run: ls -l assets
       - name: Publish release
         env:

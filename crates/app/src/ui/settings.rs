@@ -515,10 +515,11 @@ impl SettingsView {
     fn card(rows: impl IntoIterator<Item = AnyElement>, cx: &App) -> Div {
         let theme = cx.theme();
         v_flex()
-            .rounded(dp(8.))
+            .rounded(dp(14.))
             .border_1()
             .border_color(theme.border)
             .bg(theme.background)
+            .overflow_hidden()
             .children(rows.into_iter().enumerate().map(|(i, r)| {
                 div().when(i > 0, |this| this.border_t_1().border_color(theme.border)).child(r)
             }))
@@ -528,17 +529,17 @@ impl SettingsView {
         let theme = cx.theme();
         let haystack = format!("{title} {} {keywords}", description.unwrap_or_default()).to_lowercase();
         let el = h_flex()
-            .min_h(dp(56.))
-            .px_4()
-            .py_2()
-            .gap_4()
+            .min_h(dp(72.))
+            .px(dp(24.))
+            .py(dp(14.))
+            .gap(dp(24.))
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .gap_0p5()
-                    .child(div().text_sm().child(title.to_string()))
-                    .when_some(description, |this, d| this.child(div().text_xs().text_color(theme.muted_foreground).child(d.to_string()))),
+                    .gap(dp(4.))
+                    .child(div().text_size(dp(16.)).font_weight(FontWeight::SEMIBOLD).child(title.to_string()))
+                    .when_some(description, |this, d| this.child(div().text_size(dp(14.)).line_height(rems(1.4)).text_color(theme.muted_foreground).child(d.to_string()))),
             )
             .child(control)
             .into_any_element();
@@ -546,7 +547,7 @@ impl SettingsView {
     }
 
     fn switch(&self, id: &'static str, checked: bool, cx: &mut Context<Self>, f: fn(&mut Settings, bool)) -> Switch {
-        Switch::new(id).checked(checked).on_change(cx.listener(move |this, v: &bool, window, cx| {
+        Switch::new(id).large().checked(checked).on_change(cx.listener(move |this, v: &bool, window, cx| {
             let v = *v;
             this.edit(window, cx, |s| f(s, v));
         }))
@@ -576,7 +577,7 @@ impl SettingsView {
                 h_flex()
                     .gap_2()
                     .child(
-                        Switch::new(ElementId::Name(format!("rule-on-{id}").into())).small().checked(rule.enabled).on_change(cx.listener({
+                        Switch::new(ElementId::Name(format!("rule-on-{id}").into())).checked(rule.enabled).on_change(cx.listener({
                             let id = id.clone();
                             move |this, v: &bool, window, cx| {
                                 let v = *v;
@@ -588,10 +589,10 @@ impl SettingsView {
                             }
                         })),
                     )
-                    .child(div().flex_1().child(Input::new(&row.name).small()))
+                    .child(div().flex_1().child(Input::new(&row.name)))
                     .child(
                         Button::new(ElementId::Name(format!("rule-kind-{id}").into()))
-                            .small()
+                            
                             .label(kind_label)
                             .dropdown_menu(move |menu, _, _| {
                                 let mk = |k: &str| Box::new(SetRuleAction { id: menu_id.clone(), kind: k.into() });
@@ -600,7 +601,7 @@ impl SettingsView {
                                     .menu_with_check(t!("settings.schedule.action.window_long"), action == ScheduleAction::DownloadOnly, mk("window"))
                             }).pressable(ElementId::Name(format!("rule-kind-{id}").into())),
                     )
-                    .child(Button::new(ElementId::Name(format!("rule-del-{id}").into())).ghost().small().icon(Icon::new(Lucide::Trash)).on_click(
+                    .child(Button::new(ElementId::Name(format!("rule-del-{id}").into())).ghost().icon(Icon::new(Lucide::Trash)).on_click(
                         cx.listener({
                             let id = id.clone();
                             move |this, _, window, cx| {
@@ -613,7 +614,7 @@ impl SettingsView {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(ButtonGroup::new(ElementId::Name(format!("rule-days-{id}").into())).small().outline().multiple(true).children(
+                    .child(ButtonGroup::new(ElementId::Name(format!("rule-days-{id}").into())).outline().multiple(true).children(
                         days.into_iter().enumerate().map(|(i, d)| {
                             Button::new(ElementId::Name(format!("rule-day-{id}-{i}").into())).label(d).selected(rule.days[i])
                         }),
@@ -628,12 +629,12 @@ impl SettingsView {
                             })
                         }
                     })))
-                    .child(div().w(dp(72.)).child(Input::new(&row.start).small()))
+                    .child(div().w(dp(72.)).child(Input::new(&row.start)))
                     .child(div().text_color(theme.muted_foreground).child(t!("settings.schedule.to")))
-                    .child(div().w(dp(72.)).child(Input::new(&row.end).small()))
+                    .child(div().w(dp(72.)).child(Input::new(&row.end)))
                     .when(matches!(action, ScheduleAction::Limit { .. }), |this| {
                         this.child(div().text_color(theme.muted_foreground).child(t!("settings.schedule.max")))
-                            .child(div().w(dp(100.)).child(Input::new(&row.limit).small()))
+                            .child(div().w(dp(100.)).child(Input::new(&row.limit)))
                     }),
             )
             .into_any_element()
@@ -645,8 +646,8 @@ impl SettingsView {
     fn entries(&self, section: Section, cx: &mut Context<Self>) -> Vec<Entry> {
         let theme = cx.theme().clone();
         let s = &self.draft;
-        let narrow = |e: &Entity<InputState>| div().w(dp(120.)).child(Input::new(e).small());
-        let wide = |e: &Entity<InputState>| div().w(dp(260.)).child(Input::new(e).small());
+        let narrow = |e: &Entity<InputState>| div().w(dp(120.)).child(Input::new(e));
+        let wide = |e: &Entity<InputState>| div().w(dp(260.)).child(Input::new(e));
         match section {
             Section::Folders => {
                 let dir = crate::platform::tilde_path(&s.download_dir);
@@ -656,7 +657,7 @@ impl SettingsView {
                         Some(&dir),
                         "location path directory save",
                         Button::new("pick-download-dir")
-                            .small()
+                            
                             .label(t!("settings.folders.change"))
                             .on_click(cx.listener(|this, _, window, cx| this.pick_dir(window, cx, |s, p| s.download_dir = p)))
                             .pressable("pick-download-dir"),
@@ -676,7 +677,7 @@ impl SettingsView {
                             this.child(
                                 Button::new(reset_id.clone())
                                     .ghost()
-                                    .small()
+                                    
                                     .label(t!("settings.folders.reset"))
                                     .on_click(cx.listener(move |this, _, window, cx| this.edit(window, cx, |s| {
                                         s.category_dirs.remove(&c);
@@ -686,7 +687,7 @@ impl SettingsView {
                         })
                         .child(
                             Button::new(change_id.clone())
-                                .small()
+                                
                                 .label(t!("settings.folders.change"))
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.pick_dir(window, cx, move |s, p| {
@@ -745,7 +746,7 @@ impl SettingsView {
             }
             Section::Appearance => {
                 let theme_picker = ButtonGroup::new("theme-pref")
-                    .small()
+                    
                     .outline()
                     .child(Button::new("theme-system").icon(Icon::new(Lucide::Monitor)).label(t!("settings.appearance.theme_system")).selected(s.theme == ThemePref::System))
                     .child(Button::new("theme-light").icon(Icon::new(Lucide::Sun)).label(t!("settings.appearance.theme_light")).selected(s.theme == ThemePref::Light))
@@ -762,7 +763,7 @@ impl SettingsView {
                 let size_picker = SIZES
                     .iter()
                     .enumerate()
-                    .fold(ButtonGroup::new("ui-scale").small().outline(), |group, (i, (v, label))| {
+                    .fold(ButtonGroup::new("ui-scale").outline(), |group, (i, (v, label))| {
                         let label = if v.is_none() { t!("settings.appearance.size_auto").into_owned() } else { label.to_string() };
                         group.child(Button::new(("ui-scale", i)).label(label).selected(s.ui_scale == *v))
                     })
@@ -778,7 +779,7 @@ impl SettingsView {
                     Some(tag) => yadm_core::i18n::native_name(tag).to_string(),
                     None => system_label.clone(),
                 };
-                let language_picker = Button::new("language").small().label(language_label).dropdown_menu(move |menu, _, _| {
+                let language_picker = Button::new("language").label(language_label).dropdown_menu(move |menu, _, _| {
                     let menu = menu.menu_with_check(system_label.clone(), language.is_none(), Box::new(SetLanguage { language: None })).separator();
                     yadm_core::i18n::LANGUAGES.iter().fold(menu, |menu, (tag, name)| {
                         menu.menu_with_check(*name, language.as_deref() == Some(*tag), Box::new(SetLanguage { language: Some((*tag).into()) }))
@@ -821,7 +822,7 @@ impl SettingsView {
                     el: h_flex()
                         .px_4()
                         .py_2()
-                        .child(Button::new("add-rule").ghost().small().icon(Icon::new(Lucide::Plus)).label(t!("settings.schedule.add_rule")).on_click(cx.listener(|this, _, window, cx| {
+                        .child(Button::new("add-rule").ghost().icon(Icon::new(Lucide::Plus)).label(t!("settings.schedule.add_rule")).on_click(cx.listener(|this, _, window, cx| {
                             this.edit(window, cx, |s| s.schedule.push(ScheduleRule::new(t!("settings.schedule.default_name").into_owned(), ScheduleAction::Limit { down: 512 * 1024, up: 0 })));
                             this.sync_rules(window, cx);
                         })).pressable("add-rule"))
@@ -845,7 +846,7 @@ impl SettingsView {
                         }),
                         "auto start confirm ask now later queue background silent quick",
                         Button::new("bridge-action")
-                            .small()
+                            
                             .label(on_download_label)
                             .dropdown_menu(move |menu, _, _| {
                                 BROWSER_ACTIONS.iter().fold(menu, |menu, (a, key, label)| {
@@ -863,11 +864,11 @@ impl SettingsView {
                         h_flex()
                             .gap_1()
                             .child(div().px_2().py_1().rounded(dp(4.)).bg(theme.muted).font_family(theme.mono_font_family.clone()).text_xs().child(token.clone()))
-                            .child(Button::new("copy-token").ghost().small().icon(Icon::new(Lucide::Copy)).tooltip(t!("settings.browser.copy")).on_click(move |_, window, cx| {
+                            .child(Button::new("copy-token").ghost().icon(Icon::new(Lucide::Copy)).tooltip(t!("settings.browser.copy")).on_click(move |_, window, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(token.clone()));
                                 window.push_notification(Notification::info(t!("settings.browser.token_copied")), cx);
                             }).pressable("copy-token"))
-                            .child(Button::new("regen-token").ghost().small().icon(Icon::new(Lucide::RefreshCw)).tooltip(t!("settings.browser.new_token")).on_click(
+                            .child(Button::new("regen-token").ghost().icon(Icon::new(Lucide::RefreshCw)).tooltip(t!("settings.browser.new_token")).on_click(
                                 cx.listener(|this, _, window, cx| this.edit(window, cx, |s| s.bridge.token = new_token())),
                             ).pressable("regen-token")),
                         cx,
@@ -876,7 +877,7 @@ impl SettingsView {
                         &t!("settings.browser.install"),
                         Some(&t!("settings.browser.install_desc")),
                         "chrome setup",
-                        Button::new("reveal-ext").small().label(t!("settings.browser.show_folder")).on_click(move |_, _, cx| cx.reveal_path(&ext_dir)).pressable("reveal-ext"),
+                        Button::new("reveal-ext").label(t!("settings.browser.show_folder")).on_click(move |_, _, cx| cx.reveal_path(&ext_dir)).pressable("reveal-ext"),
                         cx,
                     ),
                 ]
@@ -913,7 +914,7 @@ impl SettingsView {
                         &t!("settings.video.quality"),
                         Some(&t!("settings.video.quality_desc")),
                         "resolution 1080p 4k youtube format",
-                        Button::new("video-quality").small().label(quality_label).dropdown_menu(move |menu, _, _| {
+                        Button::new("video-quality").label(quality_label).dropdown_menu(move |menu, _, _| {
                             QUALITIES.iter().fold(menu, |menu, (k, l)| {
                                 menu.menu_with_check(t!(*l), quality == *k, Box::new(SetVideoOption { key: "quality".into(), value: Some((*k).into()) }))
                             })
@@ -924,7 +925,7 @@ impl SettingsView {
                         &t!("settings.video.cookies"),
                         Some(&t!("settings.video.cookies_desc")),
                         "login account browser cookies age restricted members",
-                        Button::new("video-cookies").small().label(cookies_label).dropdown_menu(move |menu, _, _| {
+                        Button::new("video-cookies").label(cookies_label).dropdown_menu(move |menu, _, _| {
                             let menu = menu
                                 .menu_with_check(t!("settings.video.cookies_none"), cookies.is_none(), Box::new(SetVideoOption { key: "cookies".into(), value: None }))
                                 .separator();
@@ -944,7 +945,7 @@ impl SettingsView {
                             .child(wide(&self.ytdlp_path))
                             .child(
                                 Button::new("update-ytdlp")
-                                    .small()
+                                    
                                     .icon(Icon::new(Lucide::RefreshCw))
                                     .label(t!("settings.video.update"))
                                     .tooltip(t!("settings.video.update_tooltip"))
@@ -979,8 +980,8 @@ impl SettingsView {
                         "log data folder debug",
                         h_flex()
                             .gap_1()
-                            .child(Button::new("open-log").small().label(t!("settings.advanced.engine_log")).on_click(move |_, _, cx| cx.open_with_system(&log)).pressable("open-log"))
-                            .child(Button::new("open-data").small().label(t!("settings.advanced.data_folder")).on_click(move |_, _, cx| cx.reveal_path(&data_dir)).pressable("open-data")),
+                            .child(Button::new("open-log").label(t!("settings.advanced.engine_log")).on_click(move |_, _, cx| cx.open_with_system(&log)).pressable("open-log"))
+                            .child(Button::new("open-data").label(t!("settings.advanced.data_folder")).on_click(move |_, _, cx| cx.reveal_path(&data_dir)).pressable("open-data")),
                         cx,
                     ),
                 ]
@@ -1013,11 +1014,12 @@ impl SettingsView {
 
         let back = h_flex()
             .id("settings-back")
-            .mx_2()
-            .h(dp(30.))
-            .px_2()
+            .mx(dp(14.))
+            .h(dp(40.))
+            .px(dp(12.))
             .gap_2()
-            .rounded(dp(6.))
+            .rounded(dp(10.))
+            .text_size(dp(15.))
             .cursor_pointer()
             .text_color(theme.muted_foreground)
             .hover(|this| this.bg(theme.sidebar_accent).text_color(theme.foreground))
@@ -1026,24 +1028,24 @@ impl SettingsView {
             .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Close)))
             .pressable("settings-back");
 
-        let search = div().px_2().pt_2().child(
+        let search = div().px(dp(14.)).pt(dp(8.)).child(
             Input::new(&self.search)
-                .small()
+                
                 .prefix(Icon::new(Lucide::Search).xsmall().text_color(theme.muted_foreground))
                 .cleanable(true),
         );
 
-        let mut groups = v_flex().px_2().pb_2();
+        let mut groups = v_flex().px(dp(14.)).pb(dp(14.)).gap(dp(2.));
         for (label, sections) in Section::GROUPS {
             groups = groups.child(
                 div()
-                    .px_2()
-                    .pt_4()
-                    .pb_1()
-                    .text_xs()
-                    .font_weight(FontWeight::MEDIUM)
+                    .px(dp(12.))
+                    .pt(dp(20.))
+                    .pb(dp(6.))
+                    .text_size(dp(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.muted_foreground)
-                    .child(t!(label).into_owned()),
+                    .child(t!(label).to_uppercase()),
             );
             for &section in sections {
                 let hits = if searching { self.match_count(section, cx) } else { 0 };
@@ -1052,13 +1054,16 @@ impl SettingsView {
                 groups = groups.child(
                     h_flex()
                         .id(ElementId::Name(format!("settings-nav-{}", section.key()).into()))
-                        .h(dp(30.))
-                        .px_2()
-                        .gap_2()
-                        .rounded(dp(6.))
+                        .h(dp(42.))
+                        .px(dp(12.))
+                        .gap(dp(10.))
+                        .rounded(dp(10.))
+                        .border_1()
+                        .border_color(if active { theme.border } else { transparent_black() })
                         .cursor_pointer()
+                        .text_size(dp(15.))
                         .text_color(if active { theme.sidebar_accent_foreground } else { theme.sidebar_foreground })
-                        .when(active, |this| this.bg(theme.sidebar_accent))
+                        .when(active, |this| this.bg(theme.sidebar_accent).font_weight(FontWeight::SEMIBOLD))
                         .when(dim, |this| this.opacity(0.45))
                         .hover(|this| this.bg(theme.sidebar_accent))
                         .child(Icon::new(section.icon()).small().text_color(theme.muted_foreground))
@@ -1071,7 +1076,7 @@ impl SettingsView {
         }
 
         v_flex()
-            .w(dp(248.))
+            .w(dp(260.))
             .h_full()
             .flex_shrink_0()
             .bg(theme.sidebar)
@@ -1084,7 +1089,7 @@ impl SettingsView {
 
     fn render_page(&self, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme().clone();
-        let column = v_flex().w_full().max_w(dp(720.)).mx_auto().px_6().pt_10().pb_8().when_some(self.error.clone(), |this, e| {
+        let column = v_flex().w_full().max_w(dp(780.)).mx_auto().px(dp(44.)).pt(dp(36.)).pb(dp(36.)).when_some(self.error.clone(), |this, e| {
             this.child(div().mb_6().p_2().rounded(dp(6.)).bg(theme.danger.opacity(0.1)).text_sm().text_color(theme.danger).child(e))
         });
 
@@ -1092,8 +1097,8 @@ impl SettingsView {
             let section = self.section;
             let rows = self.matching(section, cx);
             return column
-                .child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child(section.label()))
-                .child(div().mt_1().mb_8().text_sm().text_color(theme.muted_foreground).child(section.blurb().into_owned()))
+                .child(div().text_size(dp(30.)).font_weight(FontWeight::BOLD).child(section.label()))
+                .child(div().mt(dp(6.)).mb(dp(28.)).text_size(dp(15.)).text_color(theme.muted_foreground).child(section.blurb().into_owned()))
                 .child(Self::card(rows, cx));
         }
 
@@ -1101,8 +1106,8 @@ impl SettingsView {
             Section::all().map(|s| (s, self.matching(s, cx))).filter(|(_, rows)| !rows.is_empty()).collect();
         let total: usize = results.iter().map(|(_, r)| r.len()).sum();
         let raw_query = self.search.read(cx).value().trim().to_string();
-        let column = column.child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child(t!("settings.search.title").into_owned())).child(
-            div().mt_1().mb_8().text_sm().text_color(theme.muted_foreground).child(match total {
+        let column = column.child(div().text_size(dp(30.)).font_weight(FontWeight::BOLD).child(t!("settings.search.title").into_owned())).child(
+            div().mt(dp(6.)).mb(dp(28.)).text_size(dp(15.)).text_color(theme.muted_foreground).child(match total {
                 0 => t!("settings.search.none", query = raw_query).into_owned(),
                 n => yadm_core::i18n::tn("settings.search.results", n as u64).replace("%{query}", &raw_query),
             }),
@@ -1182,11 +1187,11 @@ impl Render for SettingsView {
             }))
             .child(self.render_sidebar(cx))
             .child(
-                div().flex_1().min_w_0().h_full().py_2().pe(rems(0.5)).child(
+                div().flex_1().min_w_0().h_full().py(dp(12.)).pe(dp(12.)).child(
                     div()
                         .id("settings-scroll")
                         .size_full()
-                        .rounded(dp(10.))
+                        .rounded(dp(16.))
                         .border_1()
                         .border_color(theme.border)
                         .bg(theme.background)

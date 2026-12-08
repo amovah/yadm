@@ -9057,7 +9057,7 @@ checksum = "7a5a4b21e1a62b67a2970e6831bc091d7b87e119e7f9791aef9702e3bef04448"
 
 [[package]]
 name = "yadm-app"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -9079,7 +9079,7 @@ dependencies = [
 
 [[package]]
 name = "yadm-aria2"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -9096,7 +9096,7 @@ dependencies = [
 
 [[package]]
 name = "yadm-bridge"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -9111,7 +9111,7 @@ dependencies = [
 
 [[package]]
 name = "yadm-core"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "async-channel",

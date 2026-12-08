@@ -688,8 +688,7 @@ impl Render for AppView {
                                 .w_full()
                                 .child(div().flex_1().min_w_0().h_full().child(main))
                                 .when(show_detail, |this| this.child(self.render_detail(window, cx))),
-                        )
-                        .child(self.render_status_bar(cx)),
+                        ),
                 ),
             )
         };

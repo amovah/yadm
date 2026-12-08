@@ -2,12 +2,11 @@
 
 use crate::theme::{Palette, palette};
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::progress::ProgressCircle;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::time::Duration;
-use yadm_core::{Category, Download, State};
+use yadm_core::{Category, State};
 
 /// Group header rows in the download list.
 pub const ROW_H: f32 = 44.;
@@ -126,21 +125,6 @@ pub fn category_icon(c: Category) -> Lucide {
         Category::Images => Lucide::Image,
         Category::Torrents => Lucide::Magnet,
         Category::Other => Lucide::File,
-    }
-}
-
-/// Linear's status glyph: a progress ring while downloading, an icon otherwise.
-pub fn status_glyph(d: &Download, cx: &App) -> AnyElement {
-    let p = palette(cx);
-    let color = state_color(d.state, &p, cx);
-    if d.state == State::Active {
-        ProgressCircle::new(SharedString::from(format!("ring-{}", d.id)))
-            .value(d.progress() * 100.)
-            .color(color)
-            .size_3p5()
-            .into_any_element()
-    } else {
-        Icon::new(state_icon(d.state)).small().text_color(color).into_any_element()
     }
 }
 

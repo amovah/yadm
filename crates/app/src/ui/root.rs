@@ -165,6 +165,20 @@ impl AppView {
 
     fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.watch_clipboard(window, cx);
+        self.refresh_details(cx);
+    }
+
+    /// Asks the engine for the open item's pieces and connections while it runs.
+    pub(super) fn refresh_details(&self, cx: &mut Context<Self>) {
+        if !self.detail_open || self.nav == Nav::Settings {
+            return;
+        }
+        let store = self.store.read(cx);
+        if let Some(d) = self.cursor.as_ref().and_then(|id| store.download(id))
+            && (d.state.is_live() || store.details(&d.id).is_none())
+        {
+            store.send(Command::RequestDetails(d.id.clone()));
+        }
     }
 
     fn watch_clipboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -681,11 +695,11 @@ impl Render for AppView {
             let main = self.register_actions(list, cx).into_any_element();
             let show_detail = self.detail_open;
             root.child(self.render_sidebar(window, cx)).child(
-                // Linear's inset content panel.
-                div().flex_1().min_w_0().h_full().py_2().pe(rems(0.5)).child(
+                // The inset content panel.
+                div().flex_1().min_w_0().h_full().py(dp(12.)).pe(dp(12.)).child(
                     v_flex()
                         .size_full()
-                        .rounded(dp(10.))
+                        .rounded(dp(16.))
                         .border_1()
                         .border_color(cx.theme().border)
                         .bg(cx.theme().background)

@@ -3,7 +3,7 @@
 use gpui_kit::{App, AppContext as _, AsyncApp, Context, Entity, EventEmitter, Global};
 use std::collections::VecDeque;
 use std::sync::Arc;
-use yadm_core::{AddRequest, Command, Download, EngineHandle, Event, Settings, Snapshot, ToastKind};
+use yadm_core::{AddRequest, Command, Details, Download, EngineHandle, Event, Settings, Snapshot, ToastKind};
 
 pub enum StoreEvent {
     Toast(ToastKind, String),
@@ -22,6 +22,8 @@ pub struct AppStore {
     settings: Settings,
     /// Total download speed of the latest snapshots, oldest first.
     speed_history: VecDeque<u64>,
+    /// The latest details asked for (peers, pieces…), for the detail panel.
+    details: Option<Box<Details>>,
 }
 
 /// How many speed samples the sidebar graph shows.
@@ -35,7 +37,7 @@ impl Global for GlobalStore {}
 
 impl AppStore {
     pub fn new(engine: EngineHandle, settings: Settings) -> Self {
-        Self { engine, snapshot: Arc::new(Snapshot::default()), settings, speed_history: VecDeque::with_capacity(SPEED_HISTORY) }
+        Self { engine, snapshot: Arc::new(Snapshot::default()), settings, speed_history: VecDeque::with_capacity(SPEED_HISTORY), details: None }
     }
 
     pub fn global(cx: &App) -> Entity<AppStore> {
@@ -49,6 +51,11 @@ impl AppStore {
     /// Recent total download speeds, oldest first, for the sidebar graph.
     pub fn speed_history(&self) -> Vec<u64> {
         self.speed_history.iter().copied().collect()
+    }
+
+    /// Details of download `id`, if they were fetched (see [`Command::RequestDetails`]).
+    pub fn details(&self, id: &str) -> Option<&Details> {
+        self.details.as_deref().filter(|d| d.id == id)
     }
 
     pub fn settings(&self) -> &Settings {
@@ -86,7 +93,10 @@ impl AppStore {
                 self.snapshot = s;
                 cx.notify();
             }
-            Event::Details(_) => {}
+            Event::Details(d) => {
+                self.details = Some(d);
+                cx.notify();
+            }
             Event::Completed { id, name } => cx.emit(StoreEvent::Completed { id, name }),
             Event::Failed { id, name, error } => cx.emit(StoreEvent::Failed { id, name, error }),
             Event::Toast { kind, message } => cx.emit(StoreEvent::Toast(kind, message)),

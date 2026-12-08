@@ -6,9 +6,11 @@ use gpui_kit::component::progress::ProgressCircle;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use std::time::Duration;
 use yadm_core::{Category, Download, State};
 
-pub const ROW_H: f32 = 40.;
+/// Group header rows in the download list.
+pub const ROW_H: f32 = 44.;
 
 static RTL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -142,16 +144,146 @@ pub fn status_glyph(d: &Download, cx: &App) -> AnyElement {
     }
 }
 
-/// A 3px rounded progress track.
-pub fn progress_bar(value: f32, color: Hsla, cx: &App) -> Div {
+/// A rounded progress track `height` design pixels tall. With `stripes`, the
+/// filled part carries diagonal stripes that drift while the download runs;
+/// the id must be unique per bar.
+pub fn progress_bar(value: f32, color: Hsla, height: f32, stripes: Option<ElementId>, cx: &App) -> Div {
+    let fill = div()
+        .h_full()
+        .rounded_full()
+        .bg(color)
+        .w(relative(value.clamp(0., 1.)))
+        .relative()
+        .overflow_hidden()
+        .when_some(stripes, |this, id| this.child(div().absolute().inset_0().child(moving_stripes(id))));
     div()
-        .h(dp(3.))
+        .h(dp(height))
         .w_full()
         .flex()
         .when(rtl(), |this| this.justify_end())
         .rounded_full()
-        .bg(cx.theme().muted)
-        .child(div().h_full().rounded_full().bg(color).w(relative(value.clamp(0., 1.))))
+        .bg(palette(cx).track)
+        .child(fill)
+}
+
+/// Translucent diagonal stripes that slide along, at most 30 times a second.
+fn moving_stripes(id: ElementId) -> impl IntoElement {
+    let stripes = |phase: f32| {
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                let h = bounds.size.height;
+                let w = h * 0.9;
+                let period = w * 2.;
+                let shift = if rtl() { -phase } else { phase };
+                let mut x = bounds.left() - period * 2. + period * shift;
+                window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                    while x < bounds.right() + period {
+                        let mut path = PathBuilder::fill();
+                        path.move_to(point(x, bounds.bottom()));
+                        path.line_to(point(x + h, bounds.top()));
+                        path.line_to(point(x + h + w, bounds.top()));
+                        path.line_to(point(x + w, bounds.bottom()));
+                        path.close();
+                        if let Ok(path) = path.build() {
+                            window.paint_path(path, hsla(0., 0., 1., 0.22));
+                        }
+                        x += period;
+                    }
+                });
+            },
+        )
+        .size_full()
+    };
+    stripes(0.).with_animation(id, Animation::new(Duration::from_millis(900)).repeat().with_max_fps(30.), move |_, t| stripes(t))
+}
+
+/// A small status dot; `pulse` makes it breathe (live engine, active pieces).
+pub fn status_dot(id: impl Into<ElementId>, color: Hsla, size: f32, pulse: bool) -> AnyElement {
+    let dot = div().size(dp(size)).flex_shrink_0().rounded_full().bg(color);
+    if pulse {
+        dot.with_animation(
+            id,
+            Animation::new(Duration::from_millis(1600)).repeat_synced().with_easing(pulsating_between(0.35, 1.)).with_max_fps(30.),
+            |el, t| el.opacity(t),
+        )
+        .into_any_element()
+    } else {
+        dot.into_any_element()
+    }
+}
+
+/// Text in the monospaced number font (speeds, sizes, percentages, counts).
+pub fn mono(text: impl Into<SharedString>) -> Div {
+    div().font_family(crate::fonts::MONO).child(text.into())
+}
+
+/// A count in a soft pill, as in the sidebar.
+pub fn count_pill(n: usize, cx: &App) -> Div {
+    mono(n.to_string())
+        .min_w(dp(28.))
+        .h(dp(22.))
+        .px(dp(8.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(dp(8.))
+        .bg(palette(cx).track)
+        .text_size(dp(13.))
+        .text_color(cx.theme().muted_foreground)
+}
+
+/// A labelled number on a quiet panel (detail panel stats).
+pub fn stat_tile(label: impl Into<SharedString>, value: impl IntoElement, cx: &App) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(dp(4.))
+        .min_w_0()
+        .px(dp(16.))
+        .py(dp(14.))
+        .rounded(dp(12.))
+        .bg(palette(cx).tile)
+        .child(div().text_size(dp(13.)).text_color(cx.theme().muted_foreground).child(label.into()))
+        .child(div().font_family(crate::fonts::MONO).text_size(dp(18.)).font_weight(FontWeight::SEMIBOLD).child(value))
+}
+
+/// A small filled line chart of recent values, scaled to the largest.
+pub fn sparkline(samples: Vec<u64>, color: Hsla) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            if samples.len() < 2 {
+                return;
+            }
+            let max = samples.iter().copied().max().unwrap_or(0).max(1) as f32;
+            let step = bounds.size.width / (samples.len() - 1) as f32;
+            let at = |i: usize, v: u64| {
+                // Keep a hairline of room so a full line isn't clipped by the stroke.
+                let x = if rtl() { bounds.right() - step * i as f32 } else { bounds.left() + step * i as f32 };
+                point(x, bounds.bottom() - (bounds.size.height - px(2.)) * (v as f32 / max) - px(1.))
+            };
+            let mut area = PathBuilder::fill();
+            area.move_to(point(at(0, 0).x, bounds.bottom()));
+            for (i, v) in samples.iter().enumerate() {
+                area.line_to(at(i, *v));
+            }
+            area.line_to(point(at(samples.len() - 1, 0).x, bounds.bottom()));
+            area.close();
+            if let Ok(p) = area.build() {
+                window.paint_path(p, color.opacity(0.14));
+            }
+            let mut line = PathBuilder::stroke(px(2.));
+            line.move_to(at(0, samples[0]));
+            for (i, v) in samples.iter().enumerate().skip(1) {
+                line.line_to(at(i, *v));
+            }
+            if let Ok(p) = line.build() {
+                window.paint_path(p, color);
+            }
+        },
+    )
+    .w_full()
 }
 
 pub fn muted_text(text: impl Into<SharedString>, cx: &App) -> Div {
@@ -200,8 +332,8 @@ pub fn chip(label: impl Into<SharedString>, icon: Option<Lucide>, cx: &App) -> D
 /// Section header used in the detail panel and settings.
 pub fn section_label(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
-        .text_xs()
-        .font_weight(FontWeight::MEDIUM)
+        .text_size(dp(13.))
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(cx.theme().muted_foreground)
         .child(text.into())
 }
@@ -209,21 +341,24 @@ pub fn section_label(text: impl Into<SharedString>, cx: &App) -> Div {
 /// A key/value row in the detail panel property list.
 pub fn property(label: impl Into<SharedString>, value: impl IntoElement, cx: &App) -> Div {
     h_flex()
-        .min_h(dp(30.))
+        .min_h(dp(44.))
+        .py(dp(10.))
         .gap_3()
         .items_start()
+        .border_t_1()
+        .border_color(palette(cx).track)
         .child(
             div()
-                .w(dp(96.))
+                .w(dp(110.))
                 .flex_shrink_0()
-                .pt(dp(5.))
-                .text_xs()
+                .pt(dp(2.))
+                .text_size(dp(14.))
                 .text_color(cx.theme().muted_foreground)
                 .child(label.into()),
         )
         // A column that keeps children at their own width, so buttons hug their
         // label and line up with plain-text values instead of stretching.
-        .child(div().flex_1().min_w_0().flex().flex_col().items_line_start().pt(dp(4.)).text_sm().child(value))
+        .child(div().flex_1().min_w_0().flex().flex_col().items_line_start().text_size(dp(14.)).child(value))
 }
 
 /// Empty strip at the top of a sidebar that clears the macOS traffic lights

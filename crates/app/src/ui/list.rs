@@ -165,7 +165,7 @@ impl AppView {
                 div()
                     .w(dp(96.))
                     .flex_shrink_0()
-                    .when(show_bar, |this| this.child(progress_bar(d.progress(), state_color(d.state, &p, cx), cx))),
+                    .when(show_bar, |this| this.child(progress_bar(d.progress(), state_color(d.state, &p, cx), 10., None, cx))),
             ))
             .when(fit >= Fit::Medium, |this| this.child(
                 div()

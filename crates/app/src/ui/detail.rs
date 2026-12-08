@@ -75,7 +75,7 @@ impl AppView {
                             .child(div().flex_1().truncate().text_xs().child(if name.is_empty() { t!("detail.pending").into_owned() } else { name }))
                             .child(div().text_xs().text_color(theme.muted_foreground).child(format::bytes(f.length))),
                     )
-                    .child(progress_bar(pct, theme.progress_bar, cx))
+                    .child(progress_bar(pct, theme.progress_bar, 4., None, cx))
             }))
             .into_any_element()
     }
@@ -123,7 +123,7 @@ impl AppView {
                 this.child(
                     v_flex()
                         .gap_1()
-                        .child(progress_bar(d.progress(), state_color(d.state, &p, cx), cx))
+                        .child(progress_bar(d.progress(), state_color(d.state, &p, cx), 10., None, cx))
                         .child(
                             h_flex()
                                 .text_xs()

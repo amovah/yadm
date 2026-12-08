@@ -5,6 +5,7 @@ use crate::category::Category;
 use crate::model::*;
 use crate::paths::Paths;
 use crate::schedule::{self, Effective};
+use crate::selfupdate;
 use crate::settings::{BridgeSettings, Settings};
 use crate::store::Store;
 use crate::video::job::{self, JobEvent, JobHandle, JobSpec};
@@ -55,7 +56,7 @@ pub struct Engine;
 impl Engine {
     /// Starts the engine on its own thread with a tokio runtime.
     pub fn start(paths: Paths, settings: Settings) -> EngineHandle {
-        let (cmd_tx, cmd_rx) = async_channel::unbounded();
+        let (cmd_tx, ui_rx) = async_channel::unbounded();
         let (ev_tx, ev_rx) = async_channel::unbounded();
         std::thread::Builder::new()
             .name("yadm-engine".into())
@@ -66,6 +67,29 @@ impl Engine {
                     .build()
                     .expect("tokio runtime");
                 rt.block_on(async move {
+                    // The updater runs beside the actor and doesn't need aria2:
+                    // its commands are routed to it, everything else to the actor.
+                    let (upd_tx, upd_rx) = async_channel::unbounded();
+                    let (settings_tx, settings_rx) = tokio::sync::watch::channel(settings.clone());
+                    tokio::spawn(selfupdate::run(paths.clone(), settings_rx, upd_rx, ev_tx.clone()));
+                    let (actor_tx, cmd_rx) = async_channel::unbounded();
+                    tokio::spawn(async move {
+                        while let Ok(cmd) = ui_rx.recv().await {
+                            match cmd {
+                                Command::AppUpdate(c) => {
+                                    let _ = upd_tx.send(c).await;
+                                }
+                                cmd => {
+                                    if let Command::UpdateSettings(s) = &cmd {
+                                        settings_tx.send_replace((**s).clone());
+                                    }
+                                    if actor_tx.send(cmd).await.is_err() {
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    });
                     match Actor::new(paths, settings, ev_tx.clone()) {
                         Ok(actor) => actor.run(cmd_rx).await,
                         Err(e) => {
@@ -966,7 +990,8 @@ impl Actor {
                     let _ = reply.send(allow);
                 }
             }
-            Command::Shutdown => {}
+            // Routed to the updater in `Engine::start`.
+            Command::AppUpdate(_) | Command::Shutdown => {}
         }
         Ok(())
     }

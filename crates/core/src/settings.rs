@@ -107,6 +107,8 @@ pub struct Settings {
     pub notify_on_start: bool,
     /// Start YADM in the background when the user logs in (off by default).
     pub launch_at_login: bool,
+    /// Look for new YADM releases once a day.
+    pub check_for_updates: bool,
     pub theme: ThemePref,
     /// Interface size multiplier; `None` follows the system (GNOME's text
     /// scaling on Linux, 1.0 elsewhere since macOS/Windows scale natively).
@@ -141,6 +143,7 @@ impl Default for Settings {
             notify_on_add: true,
             notify_on_start: true,
             launch_at_login: false,
+            check_for_updates: true,
             theme: ThemePref::System,
             ui_scale: None,
             language: None,
@@ -243,6 +246,7 @@ mod tests {
         let s3 = Settings::load(&p);
         assert_eq!(s3.max_concurrent, 9);
         assert_eq!(s3.split, 8);
+        assert!(s3.check_for_updates);
     }
 
     #[test]

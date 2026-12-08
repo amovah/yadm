@@ -37,4 +37,14 @@ impl Paths {
     pub fn tools_dir(&self) -> PathBuf {
         self.data_dir.join("tools")
     }
+
+    /// Downloaded updates of YADM itself, and the helper that installs them.
+    pub fn updates_dir(&self) -> PathBuf {
+        self.data_dir.join("updates")
+    }
+
+    /// When updates were last checked for, and which version was skipped.
+    pub fn update_state(&self) -> PathBuf {
+        self.data_dir.join("update.json")
+    }
 }

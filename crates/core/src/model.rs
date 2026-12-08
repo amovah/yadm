@@ -315,6 +315,8 @@ pub enum Command {
     UpdateSettings(Box<Settings>),
     /// Updates yt-dlp to its latest release (in the data folder).
     UpdateYtdlp,
+    /// Checks for, downloads or installs a new version of YADM.
+    AppUpdate(crate::selfupdate::UpdateCommand),
     /// Window visibility; lowers the polling rate when hidden.
     SetVisible(bool),
     /// The user's answer to [`Event::PairRequest`].
@@ -398,6 +400,12 @@ pub enum Event {
         browser: String,
     },
     SettingsChanged(Box<Settings>),
+    /// Progress of YADM's own update.
+    AppUpdate(crate::selfupdate::UpdateStatus),
+    /// Start this helper and quit: it installs the update and restarts YADM.
+    AppUpdateApply(crate::selfupdate::ApplyLaunch),
+    /// How the last update went, reported once after the restart.
+    AppUpdateResult(crate::selfupdate::ApplyResult),
 }
 
 #[cfg(test)]

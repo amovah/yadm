@@ -275,7 +275,7 @@ pub fn sparkline(samples: Vec<u64>, color: Hsla) -> impl IntoElement {
 }
 
 pub fn muted_text(text: impl Into<SharedString>, cx: &App) -> Div {
-    div().text_xs().text_color(cx.theme().muted_foreground).child(text.into())
+    div().text_size(dp(13.)).text_color(cx.theme().muted_foreground).child(text.into())
 }
 
 /// A keyboard-shortcut hint, as in Linear's menus: one quiet pill, no per-key boxes.

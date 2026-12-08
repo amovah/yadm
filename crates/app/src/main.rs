@@ -28,6 +28,7 @@ mod tray {
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 mod tray_glyph;
 mod ui;
+mod update;
 
 use actions::*;
 use gpui_kit::component::TitleBar;
@@ -159,9 +160,21 @@ fn reopen_for_browser_requests(cx: &mut App) {
     .detach();
 }
 
+/// Runs `action` in the main window, e.g. one that needs it for a dialog.
+fn dispatch_to_window(cx: &mut App, action: Box<dyn Action>) {
+    if let Some(w) = cx.windows().first() {
+        w.update(cx, |_, window, cx| window.dispatch_action(action, cx)).ok();
+    }
+}
+
 fn quit(cx: &mut App) {
+    quit_with(cx, Duration::from_secs(4));
+}
+
+/// Stops the engine (waiting up to `timeout` for aria2 to save its session) and quits.
+pub fn quit_with(cx: &mut App, timeout: Duration) {
     let engine = AppStore::global(cx).read(cx).engine().clone();
-    engine.shutdown_blocking(Duration::from_secs(4));
+    engine.shutdown_blocking(timeout);
     cx.quit();
 }
 
@@ -185,6 +198,7 @@ fn set_menus(cx: &mut App) {
             name: "YADM".into(),
             items: vec![
                 MenuItem::action(t!("menu.settings"), OpenSettings),
+                MenuItem::action(t!("menu.check_updates"), CheckForUpdates),
                 MenuItem::separator(),
                 MenuItem::action(t!("menu.hide"), HideWindow),
                 MenuItem::action(t!("menu.quit"), Quit),
@@ -262,6 +276,16 @@ fn main() {
 
         cx.on_action(|_: &Quit, cx| quit(cx));
         cx.on_action(|_: &HideWindow, cx| hide_window(cx));
+        // Only reached with no window open (closed to the tray): open it and
+        // let its handler check and show the result in Settings.
+        cx.on_action(|_: &CheckForUpdates, cx| {
+            show_main_window(cx);
+            cx.defer(|cx| dispatch_to_window(cx, Box::new(CheckForUpdates)));
+        });
+        cx.on_action(|_: &InstallUpdate, cx| {
+            show_main_window(cx);
+            cx.defer(|cx| dispatch_to_window(cx, Box::new(InstallUpdate)));
+        });
         set_menus(cx);
 
         tray::start(cx);

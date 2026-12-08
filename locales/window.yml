@@ -1335,3 +1335,12 @@ palette.failed:
   zh-CN: "失败"
   fa: "ناموفق"
   ar: "الفاشلة"
+palette.check_updates:
+  en: "Check for updates"
+  es: "Buscar actualizaciones"
+  pt-BR: "Procurar atualizações"
+  de: "Nach Updates suchen"
+  ru: "Проверить обновления"
+  zh-CN: "检查更新"
+  fa: "بررسی به‌روزرسانی"
+  ar: "البحث عن تحديثات"

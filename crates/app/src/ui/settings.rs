@@ -224,6 +224,8 @@ pub struct SettingsView {
     video_max: Entity<InputState>,
     /// Last seen video tools, to refresh their status when they change.
     tools: yadm_core::video::Tools,
+    /// YADM's own update, mirrored to re-render when it changes.
+    update: yadm_core::selfupdate::UpdateStatus,
     aria2_options: Entity<TextareaState>,
     rules: Vec<RuleRow>,
     error: Option<String>,
@@ -282,6 +284,11 @@ impl SettingsView {
                 this.tools = tools;
                 cx.notify();
             }
+            let update = store.read(cx).update().clone();
+            if update != this.update {
+                this.update = update;
+                cx.notify();
+            }
             let new = store.read(cx).settings().clone();
             if new == this.draft {
                 return;
@@ -319,6 +326,7 @@ impl SettingsView {
             deno_path,
             video_max,
             tools: AppStore::global(cx).read(cx).snapshot().tools.clone(),
+            update: AppStore::global(cx).read(cx).update().clone(),
             aria2_options,
             rules: vec![],
             error: None,
@@ -742,6 +750,13 @@ impl SettingsView {
                     }));
                     rows.push(Self::row(&t!("settings.general.login"), Some(&description), "startup boot login autostart launch", login, cx));
                 }
+                rows.push(Self::row(
+                    &t!("settings.general.check_updates"),
+                    Some(&t!("settings.general.check_updates_desc")),
+                    "update upgrade version new release",
+                    self.switch("check-updates", s.check_for_updates, cx, |s, v| s.check_for_updates = v),
+                    cx,
+                ));
                 rows
             }
             Section::Appearance => {
@@ -963,6 +978,7 @@ impl SettingsView {
                 let data_dir = yadm_core::Paths::system().data_dir;
                 let log = yadm_core::Paths::system().engine_dir().join("aria2.log");
                 vec![
+                    self.version_row(cx),
                     Entry {
                         haystack: format!("{} {} aria2 options engine global min-split-size advanced", t!("settings.advanced.aria2_options"), t!("settings.advanced.aria2_options_desc")).to_lowercase(),
                         el: v_flex()
@@ -987,6 +1003,60 @@ impl SettingsView {
                 ]
             }
         }
+    }
+
+    /// The running version, the update's state, and buttons to check, install or skip.
+    fn version_row(&self, cx: &mut Context<Self>) -> Entry {
+        use crate::update::{self, Next};
+        use yadm_core::selfupdate::{UpdateCommand, UpdateStatus, VERSION};
+        let status = self.update.clone();
+        let mut description = t!("update.version", version = VERSION).into_owned();
+        if let Some(text) = update::status_text(&status) {
+            description = format!("{description} · {text}");
+        }
+        let busy = matches!(status, UpdateStatus::Checking | UpdateStatus::Downloading { .. });
+        let next = update::next(&status);
+        // Also for a failed download, which may keep failing.
+        let page = update::release_page(&status).filter(|_| !matches!(next, Some(Next::OpenPage(_)))).map(str::to_owned);
+        let control = h_flex()
+            .gap_1()
+            .when_some(page, |this, url| {
+                this.child(
+                    Button::new("update-page")
+                        .ghost()
+                        .label(t!("update.release_page"))
+                        .on_click(move |_, _, cx| cx.open_url(&url))
+                        .pressable("update-page"),
+                )
+            })
+            .when(matches!(status, UpdateStatus::Available { .. }), |this| {
+                this.child(
+                    Button::new("update-skip")
+                        .ghost()
+                        .label(t!("update.skip"))
+                        .on_click(|_, _, cx| update::send(UpdateCommand::Skip, cx))
+                        .pressable("update-skip"),
+                )
+            })
+            .child(
+                Button::new("update-check")
+                    .icon(Icon::new(Lucide::RefreshCw))
+                    .label(t!("update.check_now"))
+                    .disabled(busy)
+                    .on_click(|_, _, cx| update::send(UpdateCommand::Check { manual: true }, cx))
+                    .pressable("update-check"),
+            )
+            .when_some(next, |this, next| {
+                let primary = !matches!(next, Next::OpenPage(_));
+                this.child(
+                    Button::new("update-act")
+                        .when(primary, |b| b.primary())
+                        .label(update::label(&next))
+                        .on_click(|_, window, cx| update::act(window, cx))
+                        .pressable("update-act"),
+                )
+            });
+        Self::row(&t!("settings.advanced.version"), Some(&description), "update upgrade version release about check", control, cx)
     }
 
     /// Entries of `section` matching the current query (all when it's empty).

@@ -3,6 +3,7 @@
 use gpui_kit::{App, AppContext as _, AsyncApp, Context, Entity, EventEmitter, Global};
 use std::collections::VecDeque;
 use std::sync::Arc;
+use yadm_core::selfupdate::{ApplyResult, UpdateStatus};
 use yadm_core::{AddRequest, Command, Details, Download, EngineHandle, Event, Settings, Snapshot, ToastKind};
 
 pub enum StoreEvent {
@@ -14,6 +15,10 @@ pub enum StoreEvent {
     Started { id: String, name: String },
     /// A browser extension asks to pair (see [`yadm_core::Command::AnswerPair`]).
     PairRequest { id: u64, browser: String },
+    /// YADM's own update changed state.
+    Update(UpdateStatus),
+    /// How installing the last update went (after the restart).
+    UpdateResult(ApplyResult),
 }
 
 pub struct AppStore {
@@ -24,6 +29,8 @@ pub struct AppStore {
     speed_history: VecDeque<u64>,
     /// The latest details asked for (peers, pieces…), for the detail panel.
     details: Option<Box<Details>>,
+    /// Where YADM's own update stands.
+    update: UpdateStatus,
 }
 
 /// How many speed samples the sidebar graph shows.
@@ -37,7 +44,7 @@ impl Global for GlobalStore {}
 
 impl AppStore {
     pub fn new(engine: EngineHandle, settings: Settings) -> Self {
-        Self { engine, snapshot: Arc::new(Snapshot::default()), settings, speed_history: VecDeque::with_capacity(SPEED_HISTORY), details: None }
+        Self { engine, snapshot: Arc::new(Snapshot::default()), settings, speed_history: VecDeque::with_capacity(SPEED_HISTORY), details: None, update: UpdateStatus::Idle }
     }
 
     pub fn global(cx: &App) -> Entity<AppStore> {
@@ -56,6 +63,10 @@ impl AppStore {
     /// Details of download `id`, if they were fetched (see [`Command::RequestDetails`]).
     pub fn details(&self, id: &str) -> Option<&Details> {
         self.details.as_deref().filter(|d| d.id == id)
+    }
+
+    pub fn update(&self) -> &UpdateStatus {
+        &self.update
     }
 
     pub fn settings(&self) -> &Settings {
@@ -108,6 +119,13 @@ impl AppStore {
                 self.settings = *s;
                 cx.notify();
             }
+            Event::AppUpdate(status) => {
+                self.update = status.clone();
+                cx.notify();
+                cx.emit(StoreEvent::Update(status));
+            }
+            Event::AppUpdateApply(launch) => cx.defer(move |cx| crate::update::restart_into(launch, cx)),
+            Event::AppUpdateResult(r) => cx.emit(StoreEvent::UpdateResult(r)),
         }
     }
 

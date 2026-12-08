@@ -8,6 +8,8 @@
 //! A download that starts right after it's added only says "Downloading":
 //! "added" waits [`ADD_GRACE`] and is dropped if the download started by then.
 //! Several downloads added or started together share one notification.
+//!
+//! It also announces a new YADM version, and after an update whether it worked.
 
 use crate::store::{AppStore, StoreEvent};
 use rust_i18n::t;
@@ -17,6 +19,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 use std::time::Duration;
+use yadm_core::selfupdate::{UpdateCommand, UpdateStatus};
 
 /// How long an added download may take to start before "added" is shown.
 const ADD_GRACE: Duration = Duration::from_millis(2500);
@@ -64,13 +67,28 @@ pub fn init(cx: &mut App) {
             StoreEvent::Completed { id, name } => {
                 cx.global_mut::<Pending>().forget(id);
                 if on_complete {
-                    post(cx, id, Notification::success, &t!("notify.complete"), name, Some(id.clone()));
+                    let reveal = (format!("{REVEAL_ACTION}{id}"), crate::platform::reveal_label());
+                    post(cx, id, Notification::success, &t!("notify.complete"), name, Some(reveal));
                 }
             }
             StoreEvent::Failed { id, name, error } => {
                 cx.global_mut::<Pending>().forget(id);
                 let body = if error.is_empty() { name.clone() } else { format!("{name}: {error}") };
                 post(cx, id, Notification::error, &t!("notify.failed"), &body, None);
+            }
+            StoreEvent::Update(UpdateStatus::Available { release, manual_only, announce: true }) => {
+                let action = match manual_only {
+                    None => (UPDATE_INSTALL.to_string(), t!("update.install").into_owned()),
+                    Some(_) => (UPDATE_OPEN.to_string(), t!("update.release_page").into_owned()),
+                };
+                let title = t!("notify.update_available", version = release.version);
+                post(cx, UPDATE_KEY, Notification::info, &title, &t!("notify.update_available_body"), Some(action));
+            }
+            StoreEvent::UpdateResult(r) if r.ok => {
+                post(cx, UPDATE_KEY, Notification::success, &t!("notify.updated", version = r.version), "", None);
+            }
+            StoreEvent::UpdateResult(r) => {
+                post(cx, UPDATE_KEY, Notification::error, &t!("notify.update_failed", version = r.version), &r.detail, None);
             }
             _ => {}
         }
@@ -132,19 +150,22 @@ fn summary(items: &[(String, String)]) -> String {
 const TAG_PREFIX: &str = "yadm-";
 /// The "Show in folder" button on a finished download: `reveal:{id}`.
 const REVEAL_ACTION: &str = "reveal:";
+/// Notifications about YADM's own update share this key.
+const UPDATE_KEY: &str = "update";
+/// Download and install the available update.
+const UPDATE_INSTALL: &str = "update:install";
+/// Open the release page of an update this copy can't install itself.
+const UPDATE_OPEN: &str = "update:open";
 
 /// Posts to the OS notification center, whether or not the main window is
 /// open; a click brings the window forward (reopening it from the tray).
-/// `reveal` adds a Show in folder button. Where YADM can't post system
-/// notifications it falls back to an in-app toast.
-fn post(cx: &mut App, key: &str, kind: fn(String) -> Notification, title: &str, body: &str, reveal: Option<String>) {
+/// `action` adds a button, as `(action id, label)`; [`run_action`] answers it.
+/// Where YADM can't post system notifications it falls back to an in-app toast.
+fn post(cx: &mut App, key: &str, kind: fn(String) -> Notification, title: &str, body: &str, action: Option<(String, String)>) {
     let tag = format!("{TAG_PREFIX}{key}");
     if crate::platform::system_notifications() {
-        let actions = reveal
-            .map(|id| SystemNotificationAction {
-                id: format!("{REVEAL_ACTION}{id}").into(),
-                label: crate::platform::reveal_label().into(),
-            })
+        let actions = action
+            .map(|(id, label)| SystemNotificationAction { id: id.into(), label: label.into() })
             .into_iter()
             .collect();
         cx.show_system_notification(SystemNotification {
@@ -157,10 +178,10 @@ fn post(cx: &mut App, key: &str, kind: fn(String) -> Notification, title: &str, 
     }
     let Some(window) = cx.windows().first().copied() else { return };
     let mut note = kind(body.to_string()).id1::<DownloadNote>(ElementId::Name(tag.into())).title(title.to_string());
-    if let Some(id) = reveal {
+    if let Some((id, label)) = action {
         note = note.action(move |_, _, _| {
             let id = id.clone();
-            Button::new("reveal").label(crate::platform::reveal_label()).on_click(move |_, _, cx| reveal_download(cx, &id))
+            Button::new("note-action").label(label.clone()).on_click(move |_, _, cx| run_action(cx, &id))
         });
     }
     window.update(cx, |_, window, cx| window.push_notification(note, cx)).ok();
@@ -177,9 +198,30 @@ pub fn on_response(response: SystemNotificationResponse, cx: &mut App) {
         return;
     }
     cx.dismiss_system_notification(&response.tag);
-    match response.action_id.as_deref().and_then(|a| a.strip_prefix(REVEAL_ACTION)) {
-        Some(id) => reveal_download(cx, id),
+    match response.action_id.as_deref() {
+        Some(action) => run_action(cx, action),
         None => crate::show_main_window(cx),
+    }
+}
+
+/// Answers a notification button, by its action id.
+fn run_action(cx: &mut App, action: &str) {
+    if let Some(id) = action.strip_prefix(REVEAL_ACTION) {
+        reveal_download(cx, id);
+    } else if action == UPDATE_INSTALL {
+        let status = AppStore::global(cx).read(cx).update().clone();
+        // After a restart the release is no longer known: look it up again.
+        let cmd = match crate::update::next(&status) {
+            Some(crate::update::Next::Download | crate::update::Next::Retry) => UpdateCommand::Download,
+            _ => UpdateCommand::Check { manual: true },
+        };
+        crate::update::send(cmd, cx);
+        crate::show_main_window(cx);
+    } else if action == UPDATE_OPEN {
+        let status = AppStore::global(cx).read(cx).update().clone();
+        if let Some(crate::update::Next::OpenPage(url)) = crate::update::next(&status) {
+            cx.open_url(&url);
+        }
     }
 }
 

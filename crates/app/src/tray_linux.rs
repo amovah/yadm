@@ -5,7 +5,7 @@
 //! runs the D-Bus service on its own thread and hands clicks back through a
 //! channel that the gpui side drains.
 
-use crate::actions::{NewDownload, PauseAll, Quit, ResumeAll};
+use crate::actions::{InstallUpdate, NewDownload, PauseAll, Quit, ResumeAll};
 use crate::store::AppStore;
 use crate::tray_glyph::{N, rgba};
 use gpui_kit::*;
@@ -35,6 +35,7 @@ enum Click {
     Pause,
     Resume,
     Quit,
+    Update,
 }
 
 struct YadmTray {
@@ -42,6 +43,8 @@ struct YadmTray {
     /// Live speed shown in the tooltip, empty when idle.
     speed: String,
     icon: Vec<ksni::Icon>,
+    /// Version of a downloaded update, offered as "Restart to update".
+    update: Option<String>,
 }
 
 impl ksni::Tray for YadmTray {
@@ -84,7 +87,12 @@ impl ksni::Tray for YadmTray {
             }
             .into()
         };
-        vec![
+        let mut items = vec![];
+        if let Some(version) = &self.update {
+            items.push(item(&t!("tray.restart_update", version = version), Click::Update));
+            items.push(ksni::MenuItem::Separator);
+        }
+        items.extend([
             item(&t!("tray.show"), Click::Show),
             item(&t!("menu.new_download"), Click::Add),
             ksni::MenuItem::Separator,
@@ -92,7 +100,8 @@ impl ksni::Tray for YadmTray {
             item(&t!("menu.resume_all"), Click::Resume),
             ksni::MenuItem::Separator,
             item(&t!("menu.quit"), Click::Quit),
-        ]
+        ]);
+        items
     }
 }
 
@@ -104,7 +113,7 @@ fn icon() -> Vec<ksni::Icon> {
 
 fn spawn() -> anyhow::Result<(Handle<YadmTray>, Receiver<Click>)> {
     let (tx, rx) = channel();
-    let handle = YadmTray { tx, speed: String::new(), icon: icon() }.spawn()?;
+    let handle = YadmTray { tx, speed: String::new(), icon: icon(), update: None }.spawn()?;
     Ok((handle, rx))
 }
 
@@ -119,6 +128,7 @@ pub fn start(cx: &mut App) {
         let mut failed = false;
         let mut retry_at = started;
         let mut last_speed = String::new();
+        let mut last_update: Option<String> = None;
         let mut lang = yadm_core::i18n::locale();
         loop {
             cx.background_executor().timer(Duration::from_millis(400)).await;
@@ -127,6 +137,10 @@ pub fn start(cx: &mut App) {
                 let want = s.settings().show_tray;
                 let g = &s.snapshot().global;
                 let speed = if g.active > 0 && g.dl_speed > 0 { format::speed(g.dl_speed) } else { String::new() };
+                let update = match s.update() {
+                    yadm_core::selfupdate::UpdateStatus::Ready { version } => Some(version.clone()),
+                    _ => None,
+                };
                 match (&tray, want) {
                     (None, true) if !failed && Instant::now() >= retry_at => {
                         match spawn() {
@@ -155,10 +169,14 @@ pub fn start(cx: &mut App) {
                 let Some((handle, rx)) = &tray else { return };
                 // ksni asks for the menu again after an update, in the new language.
                 let now = yadm_core::i18n::locale();
-                if speed != last_speed || now != lang {
-                    handle.update(|t| t.speed = speed.clone());
+                if speed != last_speed || now != lang || update != last_update {
+                    handle.update(|t| {
+                        t.speed = speed.clone();
+                        t.update = update.clone();
+                    });
                     last_speed = speed;
                     lang = now;
+                    last_update = update;
                 }
                 let clicks: Vec<Click> = rx.try_iter().collect();
                 for click in clicks {
@@ -173,6 +191,7 @@ pub fn start(cx: &mut App) {
                         Click::Pause => cx.dispatch_action(&PauseAll),
                         Click::Resume => cx.dispatch_action(&ResumeAll),
                         Click::Quit => cx.dispatch_action(&Quit),
+                        Click::Update => cx.dispatch_action(&InstallUpdate),
                     }
                 }
             });

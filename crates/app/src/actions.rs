@@ -41,6 +41,8 @@ gpui_kit::actions!(
         MoveUp,
         MoveDown,
         OpenBandwidthSettings,
+        CheckForUpdates,
+        InstallUpdate,
     ]
 );
 

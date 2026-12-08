@@ -41,6 +41,7 @@ pub fn open(view: &mut AppView, window: &mut Window, cx: &mut Context<AppView>) 
             item("palette.remove_limit", Lucide::Gauge, Box::new(SetDownloadLimit { bytes: 0 }), &["bandwidth", "unlimited", "throttle"]),
             item("palette.bandwidth_settings", Lucide::Gauge, Box::new(OpenBandwidthSettings), &["speed", "limit", "throttle"]),
             item("palette.settings", Lucide::Settings, Box::new(OpenSettings), &["preferences"]),
+            item("palette.check_updates", Lucide::RefreshCw, Box::new(CheckForUpdates), &["update", "upgrade", "version", "new"]),
         ]);
         let nav = CommandGroup::new().label(t!("palette.group.go_to").into_owned()).items([
             item("palette.all", Lucide::Inbox, Box::new(ShowAll), &[]),

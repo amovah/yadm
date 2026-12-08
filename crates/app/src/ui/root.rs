@@ -285,7 +285,8 @@ impl AppView {
             StoreEvent::Added { id, .. } => return self.queue_row_fx(id, RowFx::Enter),
             StoreEvent::Completed { id, .. } => return self.queue_row_fx(id, RowFx::Completed),
             StoreEvent::Failed { id, .. } => return self.queue_row_fx(id, RowFx::Failed),
-            StoreEvent::Started { .. } => return,
+            // Posted by `crate::notify`; the sidebar and Settings show the state.
+            StoreEvent::Started { .. } | StoreEvent::Update(_) | StoreEvent::UpdateResult(_) => return,
             StoreEvent::BrowserRequest(req) => {
                 cx.activate(true);
                 window.activate_window();
@@ -692,6 +693,14 @@ impl AppView {
         el.on_action(cx.listener(|this, _: &NewDownload, window, cx| this.new_download(window, cx)))
             .on_action(cx.listener(|this, _: &OpenCommandPalette, window, cx| crate::ui::palette::open(this, window, cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.set_nav(Nav::Settings, window, cx)))
+            .on_action(cx.listener(|this, _: &CheckForUpdates, window, cx| {
+                crate::update::send(yadm_core::selfupdate::UpdateCommand::Check { manual: true }, cx);
+                this.set_nav(Nav::Settings, window, cx);
+                if let Some(view) = this.settings_view.clone() {
+                    view.update(cx, |v, cx| v.select(crate::ui::settings::Section::Advanced, window, cx));
+                }
+            }))
+            .on_action(cx.listener(|_, _: &InstallUpdate, window, cx| crate::update::act(window, cx)))
             .on_action(cx.listener(|this, _: &OpenBandwidthSettings, window, cx| {
                 this.set_nav(Nav::Settings, window, cx);
                 if let Some(view) = this.settings_view.clone() {

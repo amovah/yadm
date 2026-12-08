@@ -239,8 +239,72 @@ impl AppView {
                     .child(views)
                     .children(categories),
             )
+            .children(self.render_update_card(cx))
             .child(self.render_speed_card(cx))
             .into_any_element()
+    }
+
+    /// A new YADM version: what's happening with it and one button to move it
+    /// along (install, restart). Hidden when there's no update.
+    fn render_update_card(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        use crate::update::{self, Next};
+        use yadm_core::selfupdate::UpdateStatus;
+        let status = self.store.read(cx).update().clone();
+        let version = update::pending_version(&status)?.to_string();
+        let theme = cx.theme().clone();
+        let p = palette(cx);
+        let line = update::status_text(&status).unwrap_or_default();
+        let next = update::next(&status);
+        let progress = match &status {
+            UpdateStatus::Downloading { done, total: Some(t), .. } if *t > 0 => Some((*done as f32 / *t as f32).clamp(0., 1.)),
+            UpdateStatus::Downloading { .. } => Some(0.),
+            _ => None,
+        };
+        let button = next.map(|next| {
+            Button::new("sidebar-update")
+                .small()
+                .when(!matches!(next, Next::OpenPage(_)), |b| b.primary())
+                .label(update::label(&next))
+                .on_click(|_, window, cx| update::act(window, cx))
+                .pressable("sidebar-update")
+        });
+        Some(
+            div()
+                .px(dp(16.))
+                .flex_shrink_0()
+                .child(
+                    v_flex()
+                        .id("update-card")
+                        .p(dp(12.))
+                        .gap(dp(8.))
+                        .rounded(dp(14.))
+                        .border_1()
+                        .border_color(theme.border)
+                        .bg(theme.background)
+                        .child(
+                            h_flex()
+                                .gap(dp(8.))
+                                .child(Icon::new(Lucide::CircleArrowUp).text_color(p.accent))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_size(dp(13.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(t!("update.version", version = version).into_owned()),
+                                )
+                                .children(button),
+                        )
+                        .when_some(progress, |this, f| {
+                            this.child(
+                                div().h(dp(4.)).w_full().rounded_full().bg(p.track).child(div().h_full().rounded_full().bg(p.accent).w(relative(f))),
+                            )
+                        })
+                        .child(div().text_size(dp(12.)).line_height(rems(1.35)).text_color(theme.muted_foreground).child(line)),
+                )
+                .into_any_element(),
+        )
     }
 
     /// The card at the bottom of the sidebar: what's running, the engine,

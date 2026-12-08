@@ -198,8 +198,12 @@ pub fn status_dot(id: impl Into<ElementId>, color: Hsla, size: f32, pulse: bool)
 }
 
 /// Text in the monospaced number font (speeds, sizes, percentages, counts).
+/// Text with letters the mono font lacks (Persian "3 دقیقه") keeps the
+/// interface font, which shapes them properly.
 pub fn mono(text: impl Into<SharedString>) -> Div {
-    div().font_family(crate::fonts::MONO).child(text.into())
+    let text = text.into();
+    let latin = text.chars().all(|c| c.is_ascii() || !c.is_alphabetic());
+    div().when(latin, |this| this.font_family(crate::fonts::MONO)).child(text)
 }
 
 /// A count in a soft pill, as in the sidebar.

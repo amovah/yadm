@@ -160,10 +160,17 @@ impl AppView {
 
         // Speed, size, connections and limit as tiles while it can still run.
         let limit_label = d.speed_limit.map(format::speed).unwrap_or_else(|| t!("detail.unlimited").into_owned());
+        // Reads like the other tile values; the chevron says it's a menu.
         let limit_menu = Button::new("detail-limit")
             .ghost()
-            .xsmall()
-            .label(limit_label.clone())
+            .compact()
+            .px_0()
+            .child(
+                h_flex()
+                    .gap(dp(6.))
+                    .child(mono(limit_label.clone()).text_size(dp(18.)).font_weight(FontWeight::SEMIBOLD))
+                    .child(Icon::new(Lucide::ChevronDown).small().text_color(theme.muted_foreground)),
+            )
             .dropdown_menu(|menu, _, _| {
                 menu.menu(t!("detail.unlimited").to_string(), Box::new(LimitNone))
                     .menu("256 KB/s", Box::new(Limit256K))
@@ -173,7 +180,14 @@ impl AppView {
             .pressable("detail-limit");
         let stats = d.state.is_live().then(|| {
             let speed = if torrent { format!("↓ {}  ↑ {}", format::speed(d.dl_speed), format::speed(d.ul_speed)) } else { format::speed(d.dl_speed) };
-            let downloaded = if d.total > 0 { format!("{} / {}", format::bytes(d.completed), format::bytes(d.total)) } else { format::bytes(d.completed) };
+            // The total in small type, so "949 MB / 3.08 GB" fits on one line.
+            let downloaded = h_flex()
+                .items_baseline()
+                .gap(dp(4.))
+                .child(format::bytes(d.completed))
+                .when(d.total > 0, |this| {
+                    this.child(div().text_size(dp(13.)).font_weight(FontWeight::NORMAL).text_color(theme.muted_foreground).child(format!("/ {}", format::bytes(d.total))))
+                });
             let third = if d.kind == DownloadKind::Video {
                 let q = d.video.as_ref().map(|v| v.quality_label.clone()).filter(|q| !q.is_empty()).unwrap_or_else(|| "—".into());
                 stat_tile(t!("detail.quality").to_string(), q, cx)
@@ -190,7 +204,7 @@ impl AppView {
                 };
                 stat_tile(t!("detail.connections").to_string(), conns, cx)
             };
-            let tile_row = |a: Div, b: Div| h_flex().gap(dp(10.)).child(a.flex_1()).child(b.flex_1());
+            let tile_row = |a: Div, b: Div| h_flex().items_stretch().gap(dp(10.)).child(a.flex_1().flex_basis(px(0.))).child(b.flex_1().flex_basis(px(0.)));
             v_flex()
                 .gap(dp(10.))
                 .child(tile_row(stat_tile(t!("detail.speed").to_string(), speed, cx), stat_tile(t!("detail.downloaded").to_string(), downloaded, cx)))

@@ -772,9 +772,10 @@ impl AppView {
         Some(
             div()
                 .absolute()
-                // In the room kept under the bottom-right toast stack.
+                // In the room kept under the toast stack.
                 .bottom(margins.bottom - room)
-                .right(margins.right)
+                .when(crate::ui::kit::rtl(), |this| this.left(margins.left))
+                .when(!crate::ui::kit::rtl(), |this| this.right(margins.right))
                 .h(room)
                 .flex()
                 .items_center()

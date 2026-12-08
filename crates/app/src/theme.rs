@@ -46,9 +46,10 @@ pub fn apply(pref: ThemePref, cx: &mut App) {
     // Persian and Arabic need Plex Sans Arabic, which also covers Latin text.
     theme.font_family = crate::fonts::sans().into();
     theme.mono_font_family = crate::fonts::MONO.into();
-    // Toasts stack up from the bottom-right corner, clear of the toolbar and
-    // the detail panel's actions, with room below for the "Clear all" pill.
-    theme.notification.placement = Anchor::BottomRight;
+    // Toasts stack up from the bottom corner away from the sidebar (left in
+    // right-to-left languages), clear of the toolbar and the detail panel's
+    // actions, with room below for the "Clear all" pill.
+    theme.notification.placement = if crate::ui::kit::rtl() { Anchor::BottomLeft } else { Anchor::BottomRight };
     theme.notification.margins.bottom = NotificationSettings::default().margins.bottom + px(crate::ui::root::CLEAR_PILL_ROOM * scale);
     cx.refresh_windows();
 }

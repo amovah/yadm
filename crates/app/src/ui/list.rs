@@ -141,7 +141,16 @@ impl AppView {
                 h_flex()
                     .gap(dp(12.))
                     .child(div().flex_1().min_w_0().truncate().text_size(dp(15.)).font_weight(FontWeight::SEMIBOLD).child(d.name.clone()))
-                    .child(mono(big).flex_shrink_0().text_size(dp(15.)).font_weight(FontWeight::SEMIBOLD).text_color(big_color)),
+                    .child(
+                        // Numbers (33%, #2) in the mono font; words (Completed) in the interface font.
+                        div()
+                            .flex_shrink_0()
+                            .when(big.starts_with(|c: char| c.is_ascii_digit() || c == '#'), |this| this.font_family(crate::fonts::MONO))
+                            .text_size(dp(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(big_color)
+                            .child(big),
+                    ),
             )
             .child(progress_bar(bar_value, bar_color, 10., stripes, cx))
             .child(
@@ -262,16 +271,17 @@ impl AppView {
             .border_b_1()
             .border_color(theme.border)
             .child(
+                // The title keeps its width; the search field gives way first.
                 h_flex()
-                    .flex_1()
-                    .min_w_0()
+                    .flex_shrink_0()
                     .items_baseline()
                     .gap(dp(10.))
-                    .child(div().truncate().text_size(dp(22.)).font_weight(FontWeight::BOLD).child(self.nav.title()))
+                    .child(div().text_size(dp(22.)).font_weight(FontWeight::BOLD).child(self.nav.title()))
                     .child(mono(total.to_string()).text_size(dp(18.)).text_color(theme.muted_foreground)),
             )
+            .child(div().flex_1())
             .child(
-                div().w(dp(240.)).flex_shrink_0().child(
+                div().flex_1().min_w(dp(120.)).max_w(dp(240.)).child(
                     Input::new(&self.search)
                         .prefix(Icon::new(Lucide::Search).xsmall().text_color(theme.muted_foreground))
                         .cleanable(true),

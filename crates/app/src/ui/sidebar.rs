@@ -274,8 +274,10 @@ impl AppView {
             .child("aria2")
             .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(engine_label.clone()).build(window, cx));
 
+        // aria2's last reading can linger after the final download finishes.
+        let dl_speed = if snap.global.active == 0 { 0 } else { snap.global.dl_speed };
         // "2.51 MB/s" → a large number and a smaller unit.
-        let speed = format::speed(snap.global.dl_speed);
+        let speed = format::speed(dl_speed);
         let (number, unit) = speed.rsplit_once(' ').map(|(n, u)| (n.to_string(), u.to_string())).unwrap_or((speed.clone(), String::new()));
 
         let limit_label = match (&snap.schedule, limit) {

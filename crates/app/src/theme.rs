@@ -2,7 +2,7 @@
 
 use gpui_kit::component::notification::NotificationSettings;
 use gpui_kit::component::{Theme, ThemeMode, ThemeRegistry};
-use gpui_kit::{App, Hsla, WindowAppearance, px, rgb};
+use gpui_kit::{Anchor, App, Hsla, WindowAppearance, px, rgb};
 use yadm_core::ThemePref;
 
 const WORKBENCH: &str = include_str!("../../../themes/workbench.json");
@@ -46,10 +46,10 @@ pub fn apply(pref: ThemePref, cx: &mut App) {
     // Persian and Arabic need Plex Sans Arabic, which also covers Latin text.
     theme.font_family = crate::fonts::sans().into();
     theme.mono_font_family = crate::fonts::MONO.into();
-    // Start the toast stack below the list toolbar, leaving room above it for
-    // the "Clear all" pill, so neither covers the toolbar's buttons.
-    theme.notification.margins.top = NotificationSettings::default().margins.top
-        + px((crate::ui::root::TOOLBAR_HEIGHT + crate::ui::root::CLEAR_PILL_ROOM) * scale);
+    // Toasts stack up from the bottom-right corner, clear of the toolbar and
+    // the detail panel's actions, with room below for the "Clear all" pill.
+    theme.notification.placement = Anchor::BottomRight;
+    theme.notification.margins.bottom = NotificationSettings::default().margins.bottom + px(crate::ui::root::CLEAR_PILL_ROOM * scale);
     cx.refresh_windows();
 }
 

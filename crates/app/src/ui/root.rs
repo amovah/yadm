@@ -772,7 +772,8 @@ impl AppView {
         Some(
             div()
                 .absolute()
-                .top(margins.top - room)
+                // In the room kept under the bottom-right toast stack.
+                .bottom(margins.bottom - room)
                 .right(margins.right)
                 .h(room)
                 .flex()

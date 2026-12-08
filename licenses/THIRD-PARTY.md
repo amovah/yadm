@@ -12,6 +12,14 @@ licenses.
 | FFmpeg (`ffmpeg`, `ffprobe`) | LGPL-2.1-or-later (`LGPL-2.1.txt`) | https://ffmpeg.org/download.html |
 | LAME (inside FFmpeg) | LGPL-2.0-or-later (`LGPL-2.1.txt`) | https://lame.sourceforge.io |
 
+## Fonts
+
+The YADM executable embeds these fonts.
+
+| Font | License | Source |
+|---|---|---|
+| IBM Plex Sans, IBM Plex Sans Arabic, IBM Plex Mono | SIL Open Font License 1.1 (`IBM-Plex-OFL.txt`) | https://github.com/IBM/plex |
+
 ## FFmpeg build
 
 On macOS and Linux, FFmpeg is built by `scripts/build-ffmpeg.sh` from the

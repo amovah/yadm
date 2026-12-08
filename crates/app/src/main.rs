@@ -6,6 +6,7 @@
 mod actions;
 mod autostart;
 mod clipboard;
+mod fonts;
 mod notify;
 mod platform;
 mod single_instance;
@@ -249,6 +250,7 @@ fn main() {
         // Linux shows this name on them.
         cx.set_app_identity("dev.yadm.app", "YADM");
         gpui_kit::init(cx);
+        fonts::load(cx);
         ui::kit::set_ui_scale(settings.ui_scale);
         theme::init(settings.theme, cx);
         actions::bind(cx);

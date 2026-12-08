@@ -1210,10 +1210,12 @@ impl Actor {
                     .flat_map(|s| s.servers)
                     .collect();
             }
-            if let Ok(st) = c.tell_status(&gid, Some(&["bittorrent"])).await
-                && let Some(bt) = st.bittorrent
-            {
-                details.trackers = bt.announce_list.into_iter().flatten().collect();
+            if let Ok(st) = c.tell_status(&gid, Some(&["bittorrent", "bitfield", "numPieces", "pieceLength"])).await {
+                if let Some(bt) = st.bittorrent {
+                    details.trackers = bt.announce_list.into_iter().flatten().collect();
+                }
+                details.num_pieces = st.num_pieces;
+                details.bitfield = st.bitfield.as_deref().and_then(crate::model::decode_bitfield).unwrap_or_default();
             }
             if let Ok(opts) = c.get_option(&gid).await {
                 details.options = opts
@@ -1227,6 +1229,7 @@ impl Actor {
                         )
                     })
                     .collect();
+                details.max_connections = details.options.iter().find(|(k, _)| k == "split").and_then(|(_, v)| v.parse().ok());
             }
         }
         self.emit(Event::Details(Box::new(details))).await;

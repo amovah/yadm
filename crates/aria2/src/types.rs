@@ -81,6 +81,12 @@ pub struct Status {
     #[serde(deserialize_with = "num::de_opt")]
     pub verified_length: Option<u64>,
     pub info_hash: Option<String>,
+    /// Pieces done, as hex: the high bit of the first byte is piece 0.
+    pub bitfield: Option<String>,
+    #[serde(deserialize_with = "num::de")]
+    pub num_pieces: u64,
+    #[serde(deserialize_with = "num::de")]
+    pub piece_length: u64,
     pub error_code: Option<String>,
     pub error_message: Option<String>,
     pub dir: String,

@@ -332,6 +332,27 @@ pub struct Details {
     pub servers: Vec<yadm_aria2::Server>,
     pub trackers: Vec<String>,
     pub options: Vec<(String, String)>,
+    /// Which pieces are done, one bit per piece (piece 0 is the high bit
+    /// of the first byte). Empty when aria2 doesn't report pieces.
+    pub bitfield: Vec<u8>,
+    pub num_pieces: u64,
+    /// Connections aria2 may open for this download (`split`).
+    pub max_connections: Option<u64>,
+}
+
+impl Details {
+    /// Whether piece `i` is done.
+    pub fn has_piece(&self, i: u64) -> bool {
+        self.bitfield.get((i / 8) as usize).is_some_and(|b| b & (0x80 >> (i % 8)) != 0)
+    }
+}
+
+/// Decodes aria2's hex bitfield; `None` if it isn't valid hex.
+pub fn decode_bitfield(hex: &str) -> Option<Vec<u8>> {
+    if hex.len() % 2 != 0 {
+        return None;
+    }
+    (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok()).collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -377,4 +398,25 @@ pub enum Event {
         browser: String,
     },
     SettingsChanged(Box<Settings>),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_bitfield() {
+        assert_eq!(decode_bitfield("f0a1"), Some(vec![0xf0, 0xa1]));
+        assert_eq!(decode_bitfield(""), Some(vec![]));
+        assert_eq!(decode_bitfield("f"), None);
+        assert_eq!(decode_bitfield("zz"), None);
+    }
+
+    #[test]
+    fn reads_pieces_from_the_high_bit() {
+        let d = Details { bitfield: vec![0b1000_0001, 0b0100_0000], num_pieces: 10, ..Default::default() };
+        let done: Vec<u64> = (0..10).filter(|i| d.has_piece(*i)).collect();
+        assert_eq!(done, vec![0, 7, 9]);
+        assert!(!d.has_piece(40));
+    }
 }

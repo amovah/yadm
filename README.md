@@ -3,9 +3,10 @@
 **Yet Another Download Manager**: a native, keyboard-first download manager for macOS, Windows and Linux.
 
 YADM is written in Rust on [GPUI](https://www.gpui.rs) + [GPUI Kit](https://gpui-kit.com) (shadcn-based
-components) and uses [aria2](https://aria2.github.io) as its download engine. The UI follows Linear: an inset
-content panel, grouped dense lists, a detail sidebar, a ⌘K command palette and a quiet indigo theme in light
-and dark.
+components) and uses [aria2](https://aria2.github.io) as its download engine. The Workbench interface keeps
+progress front and centre: roomy rows with thick animated progress bars, a detail panel with a live map of
+aria2's pieces, a sidebar card with the total speed and its recent history, a ⌘K command palette, and a warm
+orange theme in light and dark set in IBM Plex.
 
 ![YADM in dark theme](docs/screenshots/dark.png)
 
@@ -91,8 +92,8 @@ Download the archive for your platform from [Releases](https://github.com/amovah
   and run `YADM.exe`. Neither is code-signed, so SmartScreen may warn; click
   **More info → Run anyway**.
 - **Linux** — `tar xzf YADM-<version>-linux-x64.tar.gz` and run `YADM-linux/yadm`. If the
-  bundled `aria2c` is missing, install `aria2` from your package manager. For Chinese, Persian or
-  Arabic, a font that covers them is needed, e.g. `fonts-noto-cjk` and `fonts-noto-core`.
+  bundled `aria2c` is missing, install `aria2` from your package manager. Persian and Arabic use
+  the bundled IBM Plex Sans Arabic; Chinese needs a font that covers it, e.g. `fonts-noto-cjk`.
 
 Video support makes the downloads larger (mostly Deno): roughly 90 MB for macOS and Windows and 100 MB for Linux.
 
@@ -227,8 +228,8 @@ crates/aria2    async JSON-RPC (WebSocket) client + aria2c sidecar process manag
 crates/core     domain model, SQLite history, sync loop, scheduler, settings, engine actor,
                 video/: yt-dlp URL routing, probing, quality options and download jobs
 crates/bridge   localhost HTTP endpoint for the browser extension (token + Origin checked)
-crates/app      the GPUI app: views, Linear theme, tray icon, clipboard monitor, per-OS glue
-themes/         linear.json: Linear Dark / Linear Light for gpui-component
+crates/app      the GPUI app: views, Workbench theme, bundled IBM Plex fonts, tray icon, clipboard monitor, per-OS glue
+themes/         workbench.json: Workbench Dark / Workbench Light for gpui-component
 locales/        UI translations (rust-i18n, every language side by side per key)
 extension/      MV3 extension (Chrome, Edge, Firefox)
 scripts/        build-aria2.sh, build-ffmpeg.sh, fetch-tools.sh, bundle-macos.sh, bundle-windows.ps1, build-linux.sh

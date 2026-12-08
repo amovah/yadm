@@ -5,7 +5,7 @@ use crate::ui::kit::{PressableExt as _, category_icon, dp, muted_text};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, v_flex};
 use crate::ui::kit::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -48,7 +48,7 @@ impl AddDownload {
                             .flex_1()
                             .min_w_0()
                             .gap_1()
-                            .child(Input::new(&self.filename).small())
+                            .child(Input::new(&self.filename))
                             .child(muted_text(t!("add.file.name_from_link", name = name_from_uri(&link)).to_string(), cx).truncate())
                             .when_some(host, |this, h| this.child(muted_text(t!("add.file.from_host", host = h).to_string(), cx))),
                     ),
@@ -61,7 +61,7 @@ impl AddDownload {
                         .child(div().flex_1())
                         .child(
                             Button::new("look-video")
-                                .small()
+                                
                                 .ghost()
                                 .icon(Icon::new(Lucide::Film))
                                 .label(t!("add.file.look_for_video").to_string())
@@ -76,7 +76,7 @@ impl AddDownload {
                 h_flex().child(
                     Button::new("advanced")
                         .ghost()
-                        .small()
+                        
                         .icon(Icon::new(if advanced { Lucide::ChevronDown } else { crate::ui::kit::chevron_forward() }))
                         .label(t!("add.file.advanced").to_string())
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -87,9 +87,9 @@ impl AddDownload {
                 ),
             )
             .when(advanced, |this| {
-                this.child(Self::field(t!("add.field.connections").to_string(), div().w(dp(160.)).child(Input::new(&self.connections).small()), cx))
-                    .child(Self::field(t!("add.field.speed_limit").to_string(), div().w(dp(220.)).child(Input::new(&self.limit).small()), cx))
-                    .child(Self::field(t!("add.field.checksum").to_string(), Input::new(&self.checksum).small(), cx))
+                this.child(Self::field(t!("add.field.connections").to_string(), div().w(dp(160.)).child(Input::new(&self.connections)), cx))
+                    .child(Self::field(t!("add.field.speed_limit").to_string(), div().w(dp(220.)).child(Input::new(&self.limit)), cx))
+                    .child(Self::field(t!("add.field.checksum").to_string(), Input::new(&self.checksum), cx))
             })
             .into_any_element()
     }

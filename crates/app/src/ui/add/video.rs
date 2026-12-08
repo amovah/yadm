@@ -122,8 +122,8 @@ impl AddDownload {
                 .child(
                     h_flex()
                         .gap_2()
-                        .child(gpui_kit::component::spinner::Spinner::new().small())
-                        .child(div().text_sm().text_color(theme.muted_foreground).child(t!("add.video.looking_up").to_string())),
+                        .child(gpui_kit::component::spinner::Spinner::new())
+                        .child(div().text_size(dp(15.)).text_color(theme.muted_foreground).child(t!("add.video.looking_up").to_string())),
                 )
                 .into_any_element(),
             VideoState::Failed { error, .. } => card
@@ -132,7 +132,7 @@ impl AddDownload {
                         .gap_2()
                         .items_start()
                         .child(Icon::new(Lucide::CircleAlert).small().text_color(theme.danger))
-                        .child(div().flex_1().text_sm().child(error.clone())),
+                        .child(div().flex_1().text_size(dp(15.)).child(error.clone())),
                 )
                 .child(
                     h_flex()
@@ -140,7 +140,7 @@ impl AddDownload {
                         .child(div().flex_1())
                         .child(
                             Button::new("retry-video")
-                                .small()
+                                
                                 .ghost()
                                 .icon(Icon::new(Lucide::RotateCw))
                                 .label(t!("add.video.retry").to_string())
@@ -149,7 +149,7 @@ impl AddDownload {
                         )
                         .child(
                             Button::new("as-file")
-                                .small()
+                                
                                 .label(t!("add.video.as_file").to_string())
                                 .on_click(cx.listener(|this, _, window, cx| this.set_mode(Mode::File, window, cx)))
                                 .pressable("as-file"),
@@ -193,7 +193,7 @@ impl AddDownload {
                                     cx.notify();
                                 })),
                         )
-                        .child(div().flex_1().text_sm().when(checked, |this| this.font_weight(FontWeight::MEDIUM)).child(o.label.clone()))
+                        .child(div().flex_1().text_size(dp(15.)).when(checked, |this| this.font_weight(FontWeight::MEDIUM)).child(o.label.clone()))
                         .when(i == *preferred, |this| {
                             this.child(
                                 div()
@@ -201,7 +201,7 @@ impl AddDownload {
                                     .rounded(dp(4.))
                                     .border_1()
                                     .border_color(theme.primary.opacity(0.4))
-                                    .text_xs()
+                                    .text_size(dp(13.))
                                     .text_color(theme.primary)
                                     .child(t!("add.video.recommended").to_string()),
                             )
@@ -210,7 +210,7 @@ impl AddDownload {
                             div()
                                 .w(dp(80.))
                                 .text_end()
-                                .text_sm()
+                                .text_size(dp(15.))
                                 .text_color(theme.muted_foreground)
                                 .child(o.est_size.map(|n| format!("~ {}", format::bytes(n))).unwrap_or_default()),
                         )
@@ -236,7 +236,7 @@ impl AddDownload {
                                     .flex_1()
                                     .min_w_0()
                                     .gap_1()
-                                    .child(div().text_sm().font_weight(FontWeight::MEDIUM).line_clamp(2).child(info.title.clone()))
+                                    .child(div().text_size(dp(15.)).font_weight(FontWeight::MEDIUM).line_clamp(2).child(info.title.clone()))
                                     .when(!meta.is_empty(), |this| this.child(muted_text(meta.join(" · "), cx))),
                             ),
                     )
@@ -250,7 +250,7 @@ impl AddDownload {
                                 .border_color(theme.border)
                                 .child(
                                     Button::new("show-video")
-                                        .small()
+                                        
                                         .ghost()
                                         .flex_1()
                                         .selected(!audio)
@@ -260,7 +260,7 @@ impl AddDownload {
                                 )
                                 .child(
                                     Button::new("show-audio")
-                                        .small()
+                                        
                                         .ghost()
                                         .flex_1()
                                         .selected(audio)
@@ -290,7 +290,7 @@ impl AddDownload {
         v_flex()
             .gap_3()
             .child(body)
-            .child(Self::field(t!("add.field.file_name").to_string(), Input::new(&self.filename).small(), cx))
+            .child(Self::field(t!("add.field.file_name").to_string(), Input::new(&self.filename), cx))
             .child(self.render_single_save_to(cx))
             .child(self.render_category(cx))
             .into_any_element()

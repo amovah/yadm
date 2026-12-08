@@ -188,7 +188,7 @@ impl AddDownload {
             dialog
                 .entrance(gpui_kit::component::dialog::DialogEntrance::None)
                 .title(h_flex().gap_2().child(Icon::new(Lucide::ArrowDownToLine).small()).child(t!("add.title").to_string()))
-                .w(dp(if wide { 720. } else { 600. }))
+                .w(dp(if wide { 780. } else { 660. }))
                 .child(view.clone())
         });
     }
@@ -513,7 +513,7 @@ impl AddDownload {
                     }),
             )
             .child(muted_text(t!("add.paste.hint").to_string(), cx))
-            .when_some(self.error.clone(), |this, e| this.child(div().text_sm().text_color(theme.danger).child(e)))
+            .when_some(self.error.clone(), |this, e| this.child(div().text_size(dp(15.)).text_color(theme.danger).child(e)))
             .child(div().h_px().bg(theme.border))
             .child(
                 h_flex()
@@ -521,7 +521,7 @@ impl AddDownload {
                     .child(
                         Button::new("pick-torrent")
                             .ghost()
-                            .small()
+                            
                             .icon(Icon::new(Lucide::FileUp))
                             .label(t!("add.paste.open_file").to_string())
                             .on_click(cx.listener(|this, _, window, cx| this.pick_torrent(window, cx)))
@@ -531,7 +531,7 @@ impl AddDownload {
                     .child(div().flex_1())
                     .child(
                         Button::new("continue")
-                            .small()
+                            
                             .primary()
                             .child(h_flex().gap_1p5().child(t!("add.paste.continue").to_string()).child(kbd_on("↵", theme.primary_foreground)))
                             .on_click(cx.listener(|this, _, window, cx| this.advance(false, window, cx)))
@@ -551,7 +551,7 @@ impl AddDownload {
         };
         let tabs = Mode::ALL.into_iter().filter(|m| self.available(*m) || *m == self.mode).map(|m| {
             Button::new(SharedString::from(format!("mode-{}", m.id())))
-                .small()
+                
                 .ghost()
                 .selected(m == self.mode)
                 .label(m.label())
@@ -566,7 +566,7 @@ impl AddDownload {
                     .child(
                         Button::new("back")
                             .ghost()
-                            .small()
+                            
                             .icon(Icon::new(crate::ui::kit::chevron_back()))
                             .tooltip(t!("add.header.back").to_string())
                             .on_click(cx.listener(|this, _, window, cx| this.back(window, cx)))
@@ -582,7 +582,7 @@ impl AddDownload {
                             .border_1()
                             .border_color(theme.input)
                             .bg(theme.muted.opacity(0.4))
-                            .text_sm()
+                            .text_size(dp(15.))
                             .text_color(theme.muted_foreground)
                             .truncate()
                             .child(source),
@@ -596,7 +596,7 @@ impl AddDownload {
     fn field(label: impl Into<SharedString>, value: impl IntoElement, cx: &App) -> Div {
         h_flex()
             .gap_3()
-            .child(div().w(dp(96.)).flex_none().text_sm().text_color(cx.theme().muted_foreground).child(label.into()))
+            .child(div().w(dp(96.)).flex_none().text_size(dp(15.)).text_color(cx.theme().muted_foreground).child(label.into()))
             .child(div().flex_1().min_w_0().child(value))
     }
 
@@ -607,7 +607,7 @@ impl AddDownload {
             h_flex()
                 .gap_2()
                 .child(Icon::new(Lucide::Folder).small().text_color(theme.muted_foreground))
-                .child(div().flex_1().min_w_0().truncate().text_sm().child(label))
+                .child(div().flex_1().min_w_0().truncate().text_size(dp(15.)).child(label))
                 .when(self.dir.is_some(), |this| {
                     this.child(
                         Button::new("reset-dir")
@@ -624,7 +624,7 @@ impl AddDownload {
                 })
                 .child(
                     Button::new("pick-dir")
-                        .small()
+                        
                         .label(t!("add.save_to.change").to_string())
                         .on_click(cx.listener(|this, _, window, cx| this.pick_dir(window, cx)))
                         .pressable("pick-dir"),
@@ -650,7 +650,7 @@ impl AddDownload {
             t!("add.field.category").to_string(),
             h_flex().child(
                 Button::new("pick-category")
-                    .small()
+                    
                     .icon(Icon::new(current.map(category_icon).unwrap_or(Lucide::Sparkles)))
                     .label(label)
                     .dropdown_menu(move |menu, _, _| {
@@ -694,10 +694,10 @@ impl AddDownload {
             .gap_2()
             .children(summary.map(|s| muted_text(s, cx)))
             .child(div().flex_1())
-            .child(Button::new("cancel").small().ghost().label(t!("add.button.cancel").to_string()).on_click(|_, window, cx| window.close_dialog(cx)).pressable("cancel"))
+            .child(Button::new("cancel").ghost().label(t!("add.button.cancel").to_string()).on_click(|_, window, cx| window.close_dialog(cx)).pressable("cancel"))
             .child(
                 Button::new("later")
-                    .small()
+                    
                     .label(t!("add.button.later").to_string())
                     .tooltip(t!("add.button.later_tooltip").to_string())
                     .on_click(cx.listener(|this, _, window, cx| this.submit(true, window, cx)))
@@ -705,7 +705,7 @@ impl AddDownload {
             )
             .child(
                 Button::new("submit")
-                    .small()
+                    
                     .primary()
                     .child(h_flex().gap_1p5().child(self.primary_label()).child(kbd_on(&shortcut("⌘↵"), theme.primary_foreground)))
                     .on_click(cx.listener(|this, _, window, cx| this.submit(false, window, cx)))
@@ -756,7 +756,7 @@ impl Render for AddDownload {
         };
         root.child(self.render_header(cx))
             .child(page)
-            .when_some(self.error.clone(), |this, e| this.child(div().text_sm().text_color(theme.danger).child(e)))
+            .when_some(self.error.clone(), |this, e| this.child(div().text_size(dp(15.)).text_color(theme.danger).child(e)))
             .child(div().h_px().bg(theme.border))
             .child(self.render_footer(cx))
     }

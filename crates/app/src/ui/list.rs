@@ -319,11 +319,11 @@ impl AppView {
             .flex_1()
             .items_center()
             .justify_center()
-            .gap_3()
+            .gap(dp(16.))
             .child(
                 div()
-                    .size(dp(48.))
-                    .rounded(dp(12.))
+                    .size(dp(64.))
+                    .rounded(dp(16.))
                     .border_1()
                     .border_color(theme.border)
                     .flex()
@@ -331,7 +331,7 @@ impl AppView {
                     .justify_center()
                     .child(Icon::new(Lucide::ArrowDownToLine).large().text_color(theme.muted_foreground)),
             )
-            .child(div().font_weight(FontWeight::MEDIUM).child(if filtered { t!("list.empty.filtered") } else { t!("list.empty.none") }.to_string()))
+            .child(div().text_size(dp(20.)).font_weight(FontWeight::BOLD).child(if filtered { t!("list.empty.filtered") } else { t!("list.empty.none") }.to_string()))
             .child(
                 h_flex()
                     .gap_1()
@@ -346,7 +346,8 @@ impl AppView {
                 this.child(
                     Button::new("empty-add")
                         .primary()
-                        .small()
+                        .large()
+                        
                         .child(h_flex().gap_1p5().child(t!("list.empty.new_download").to_string()).child(kbd_on(&crate::platform::shortcut("⌘N"), theme.primary_foreground)))
                         .on_click(cx.listener(|this, _, window, cx| this.new_download(window, cx))).pressable("empty-add"),
                 )
@@ -371,23 +372,23 @@ impl AppView {
                     .gap_1()
                     .p_1()
                     .ps(rems(0.75))
-                    .rounded(dp(8.))
+                    .rounded(dp(12.))
                     .border_1()
                     .border_color(theme.border)
                     .bg(theme.popover)
                     .shadow_lg()
                     .child(div().pe(rems(0.5)).text_sm().child(yadm_core::i18n::tn("list.bulk.selected", ids.len() as u64)))
-                    .child(Button::new("bulk-pause").ghost().small().icon(Icon::new(Lucide::Pause)).label(t!("list.action.pause").to_string()).on_click(cx.listener(
+                    .child(Button::new("bulk-pause").ghost().icon(Icon::new(Lucide::Pause)).label(t!("list.action.pause").to_string()).on_click(cx.listener(
                         move |this, _, _, cx| this.store.read(cx).send(Command::Pause(pause_ids.clone())),
                     )).pressable("bulk-pause"))
-                    .child(Button::new("bulk-resume").ghost().small().icon(Icon::new(Lucide::Play)).label(t!("list.action.resume").to_string()).on_click(cx.listener(
+                    .child(Button::new("bulk-resume").ghost().icon(Icon::new(Lucide::Play)).label(t!("list.action.resume").to_string()).on_click(cx.listener(
                         move |this, _, _, cx| this.store.read(cx).send(Command::Resume(resume_ids.clone())),
                     )).pressable("bulk-resume"))
-                    .child(Button::new("bulk-remove").ghost().small().icon(Icon::new(Lucide::Trash)).label(t!("list.bulk.remove").to_string()).on_click(cx.listener(
+                    .child(Button::new("bulk-remove").ghost().icon(Icon::new(Lucide::Trash)).label(t!("list.bulk.remove").to_string()).on_click(cx.listener(
                         move |this, _, window, cx| this.confirm_remove(ids.clone(), false, window, cx),
                     )).pressable("bulk-remove"))
                     .child(div().w_px().h(dp(16.)).bg(theme.border))
-                    .child(Button::new("bulk-clear").ghost().small().icon(Icon::new(Lucide::X)).tooltip(format!("{}  Esc", t!("list.bulk.clear"))).on_click(cx.listener(
+                    .child(Button::new("bulk-clear").ghost().icon(Icon::new(Lucide::X)).tooltip(format!("{}  Esc", t!("list.bulk.clear"))).on_click(cx.listener(
                         |this, _, _, cx| {
                             this.selected.clear();
                             cx.notify();

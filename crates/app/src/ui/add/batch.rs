@@ -217,7 +217,7 @@ impl AddDownload {
             .h(dp(30.))
             .px_3()
             .bg(theme.muted.opacity(0.4))
-            .text_xs()
+            .text_size(dp(13.))
             .text_color(theme.muted_foreground)
             .child(
                 Checkbox::new("batch-all")
@@ -263,12 +263,12 @@ impl AddDownload {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_sm()
+                        .text_size(dp(15.))
                         .when(dim, |this| this.text_color(theme.muted_foreground))
                         .child(r.name.clone()),
                 )
-                .child(div().w(dp(160.)).truncate().text_sm().text_color(theme.muted_foreground).child(r.host.clone()))
-                .child(div().w(dp(96.)).text_sm().text_color(color).child(r.status.label()))
+                .child(div().w(dp(160.)).truncate().text_size(dp(15.)).text_color(theme.muted_foreground).child(r.host.clone()))
+                .child(div().w(dp(96.)).text_size(dp(15.)).text_color(color).child(r.status.label()))
         });
 
         let has_video = self.rows.iter().any(|r| r.checked && r.status == Status::Video);
@@ -287,7 +287,7 @@ impl AddDownload {
                     .flex_wrap()
                     .children(chips)
                     .child(div().flex_1())
-                    .child(div().w(dp(200.)).child(Input::new(&self.search).small())),
+                    .child(div().w(dp(200.)).child(Input::new(&self.search))),
             )
             .child(
                 v_flex()
@@ -302,13 +302,13 @@ impl AddDownload {
                     }),
             )
             .child(self.render_save_to(dir_label, cx))
-            .child(Self::field(t!("add.field.subfolder").to_string(), div().w(dp(260.)).child(Input::new(&self.subfolder).small()), cx))
+            .child(Self::field(t!("add.field.subfolder").to_string(), div().w(dp(260.)).child(Input::new(&self.subfolder)), cx))
             .when(has_video, |this| {
                 this.child(Self::field(
                     t!("add.field.video_links").to_string(),
                     h_flex().child(
                         Button::new("batch-quality")
-                            .small()
+                            
                             .label(quality_label(quality))
                             .dropdown_menu(move |menu, _, _| {
                                 let mut menu = menu;

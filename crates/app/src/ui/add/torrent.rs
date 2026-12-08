@@ -61,7 +61,7 @@ impl AddDownload {
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .child(div().text_sm().font_weight(FontWeight::MEDIUM).truncate().child(name))
+                    .child(div().text_size(dp(15.)).font_weight(FontWeight::MEDIUM).truncate().child(name))
                     .child(muted_text(subtitle, cx)),
             );
 
@@ -94,7 +94,7 @@ impl AddDownload {
                     .child(
                         div()
                             .flex_none()
-                            .text_sm()
+                            .text_size(dp(15.))
                             .text_color(if checked { theme.muted_foreground } else { theme.muted_foreground.opacity(0.6) })
                             .child(format::bytes(f.length)),
                     )
@@ -179,7 +179,7 @@ impl AddDownload {
                 t!("add.field.seed_until").to_string(),
                 h_flex().child(
                     Button::new("seed-ratio")
-                        .small()
+                        
                         .label(ratio_label)
                         .dropdown_menu(move |menu, _, _| {
                             let mut menu = menu.menu_with_check(

@@ -693,7 +693,11 @@ impl Render for AppView {
         } else {
             let list = self.render_list(window, cx);
             let main = self.register_actions(list, cx).into_any_element();
-            let show_detail = self.detail_open;
+            // The detail panel steps aside while the window is too narrow to
+            // leave the list readable; it returns when the window widens.
+            let list_room = window.viewport_size().width
+                - dp(crate::ui::sidebar::SIDEBAR_W + 12. + crate::ui::detail::DETAIL_W);
+            let show_detail = self.detail_open && list_room >= dp(480.);
             root.child(self.render_sidebar(window, cx)).child(
                 // The inset content panel.
                 div().flex_1().min_w_0().h_full().py(dp(12.)).pe(dp(12.)).child(

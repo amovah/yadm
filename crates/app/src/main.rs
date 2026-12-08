@@ -44,8 +44,8 @@ rust_i18n::i18n!("../../locales", fallback = "en");
 
 pub fn open_main_window(cx: &mut App) {
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(size(dp(1260.), dp(800.)), cx)),
-        window_min_size: Some(size(dp(880.), dp(520.))),
+        window_bounds: Some(WindowBounds::centered(size(dp(1360.), dp(860.)), cx)),
+        window_min_size: Some(size(dp(960.), dp(600.))),
         titlebar: Some(TitlebarOptions {
             traffic_light_position: Some(point(px(16.), px(14.))),
             // The window manager shows this, e.g. in GNOME's "“YADM” is ready".

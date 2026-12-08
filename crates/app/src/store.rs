@@ -1,6 +1,7 @@
 //! The UI-side mirror of engine state. One entity per app; views observe it.
 
 use gpui_kit::{App, AppContext as _, AsyncApp, Context, Entity, EventEmitter, Global};
+use std::collections::VecDeque;
 use std::sync::Arc;
 use yadm_core::{AddRequest, Command, Download, EngineHandle, Event, Settings, Snapshot, ToastKind};
 
@@ -19,7 +20,12 @@ pub struct AppStore {
     engine: EngineHandle,
     snapshot: Arc<Snapshot>,
     settings: Settings,
+    /// Total download speed of the latest snapshots, oldest first.
+    speed_history: VecDeque<u64>,
 }
+
+/// How many speed samples the sidebar graph shows.
+const SPEED_HISTORY: usize = 60;
 
 impl EventEmitter<StoreEvent> for AppStore {}
 
@@ -29,7 +35,7 @@ impl Global for GlobalStore {}
 
 impl AppStore {
     pub fn new(engine: EngineHandle, settings: Settings) -> Self {
-        Self { engine, snapshot: Arc::new(Snapshot::default()), settings }
+        Self { engine, snapshot: Arc::new(Snapshot::default()), settings, speed_history: VecDeque::with_capacity(SPEED_HISTORY) }
     }
 
     pub fn global(cx: &App) -> Entity<AppStore> {
@@ -38,6 +44,11 @@ impl AppStore {
 
     pub fn snapshot(&self) -> &Arc<Snapshot> {
         &self.snapshot
+    }
+
+    /// Recent total download speeds, oldest first, for the sidebar graph.
+    pub fn speed_history(&self) -> Vec<u64> {
+        self.speed_history.iter().copied().collect()
     }
 
     pub fn settings(&self) -> &Settings {
@@ -68,6 +79,10 @@ impl AppStore {
     fn apply(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
             Event::Snapshot(s) => {
+                if self.speed_history.len() == SPEED_HISTORY {
+                    self.speed_history.pop_front();
+                }
+                self.speed_history.push_back(s.global.dl_speed);
                 self.snapshot = s;
                 cx.notify();
             }

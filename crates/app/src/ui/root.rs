@@ -78,7 +78,8 @@ pub struct AppView {
     pub(super) cursor: Option<String>,
     pub(super) selected: BTreeSet<String>,
     pub(super) detail_open: bool,
-    pub(super) scroll: UniformListScrollHandle,
+    /// Rows have two heights (group headers, downloads), so the list measures them.
+    pub(super) list_state: ListState,
     pub(super) settings_view: Option<Entity<SettingsView>>,
     pub(super) show_empty_categories: bool,
     pub(super) last_clipboard: Option<String>,
@@ -93,7 +94,7 @@ pub struct AppView {
 pub const CLEAR_PILL_ROOM: f32 = 32.;
 
 /// Height of the download list's toolbar (title, search, actions).
-pub const TOOLBAR_HEIGHT: f32 = 48.;
+pub const TOOLBAR_HEIGHT: f32 = 64.;
 
 impl AppView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -147,7 +148,7 @@ impl AppView {
             cursor: None,
             selected: BTreeSet::new(),
             detail_open: false,
-            scroll: UniformListScrollHandle::new(),
+            list_state: ListState::new(0, ListAlignment::Top, dp(600.)),
             settings_view: None,
             show_empty_categories: false,
             last_clipboard: None,
@@ -301,6 +302,14 @@ impl AppView {
                 }
             }
         }
+        // The list keeps measured heights per row; it only needs to start over
+        // when the pattern of headers and downloads changes, which also keeps
+        // the scroll position across the once-a-second updates.
+        let shape_changed = self.rows.len() != rows.len()
+            || self.rows.iter().zip(&rows).any(|(a, b)| matches!(a, Row::Header { .. }) != matches!(b, Row::Header { .. }));
+        if shape_changed {
+            self.list_state.splice(0..self.list_state.item_count(), rows.len());
+        }
         self.rows = rows;
         // Drop selections that disappeared.
         let alive: HashSet<&String> = snap.downloads.iter().map(|d| &d.id).collect();
@@ -391,7 +400,7 @@ impl AppView {
         };
         let id = self.order[next].clone();
         if let Some(row) = self.rows.iter().position(|r| matches!(r, Row::Item(i) if self.store.read(cx).snapshot().downloads.get(*i).is_some_and(|d| d.id == id))) {
-            self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
+            self.list_state.scroll_to_reveal_item(row);
         }
         self.cursor = Some(id);
         cx.notify();

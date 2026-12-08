@@ -1,6 +1,6 @@
 //! The grouped, virtualized download list with Linear-style rows.
 
-use super::kit::{ROW_H, category_icon, chip, kbd, kbd_on, progress_bar, state_color, state_icon, status_glyph};
+use super::kit::{ROW_H, category_icon, kbd, kbd_on, mono, progress_bar, state_color, state_icon};
 use super::root::{AppView, GroupBy, GroupKey, Nav, Row, TOOLBAR_HEIGHT};
 use crate::actions::{self, *};
 use crate::theme::palette;
@@ -15,39 +15,20 @@ use gpui_kit::*;
 use crate::ui::kit::dp;
 use super::kit::PressableExt as _;
 use rust_i18n::t;
-use std::ops::Range;
 use yadm_core::{Command, Download, State, format};
 
 gpui_kit::actions!(yadm_list, [GroupByStatus, GroupByCategory, GroupByNone]);
 
-/// Which optional row columns fit. The fixed columns need ~700 dp, more than
-/// the list gets in a small window with the detail panel open, so the least
-/// useful ones drop out first instead of squeezing the name.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Fit {
-    /// Name, size and speed/status only.
-    Narrow,
-    /// Also the progress bar and percentage.
-    Medium,
-    /// Everything: category chip and added time too.
-    Wide,
-}
+/// Height of a download row: name, progress bar and details.
+const ITEM_H: f32 = 84.;
 
-impl Fit {
-    /// Sidebar, detail panel and the content panel's inset/borders.
-    fn for_window(window: &Window, detail_open: bool) -> Self {
-        let mut w = window.viewport_size().width - dp(248. + 12.);
-        if detail_open {
-            w -= dp(400.);
-        }
-        if w >= dp(920.) {
-            Fit::Wide
-        } else if w >= dp(720.) {
-            Fit::Medium
-        } else {
-            Fit::Narrow
-        }
-    }
+/// The host a download comes from, for the row's details line.
+fn host(d: &Download) -> Option<String> {
+    let uri = d.uris.first()?;
+    let rest = uri.split_once("://").map(|(_, r)| r)?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let host = host.rsplit_once('@').map(|(_, h)| h).unwrap_or(host);
+    (!host.is_empty()).then(|| host.to_string())
 }
 
 impl AppView {
@@ -64,8 +45,9 @@ impl AppView {
             .id(id)
             .w_full()
             .h(dp(ROW_H))
-            .px_4()
+            .px(dp(24.))
             .gap_2()
+            .text_size(dp(14.))
             .bg(theme.list_head)
             .border_b_1()
             .border_color(theme.border)
@@ -88,106 +70,95 @@ impl AppView {
             .into_any_element()
     }
 
-    fn render_item_row(&self, d: &Download, fit: Fit, cx: &mut Context<Self>) -> AnyElement {
+    fn render_item_row(&self, d: &Download, cx: &mut Context<Self>) -> AnyElement {
         let p = palette(cx);
         let theme = cx.theme().clone();
         let selected = self.selected.contains(&d.id);
         let is_cursor = self.cursor.as_deref() == Some(d.id.as_str());
         let id = d.id.clone();
         let now = chrono::Utc::now().timestamp_millis();
+        let pct = format!("{:.0}%", d.progress() * 100.);
 
-        let size = match (d.state, d.total) {
-            (_, 0) => "—".to_string(),
-            (State::Completed, t) => format::bytes(t),
-            (_, t) => format!("{} / {}", format::bytes(d.completed), format::bytes(t)),
+        // The large value at the end of the first line.
+        let (big, big_color): (String, Hsla) = match d.state {
+            State::Active | State::Paused if d.total > 0 => (pct, if d.state == State::Active { p.accent_ink } else { p.yellow_ink }),
+            State::Active => ("—".into(), p.accent_ink),
+            State::Paused => (State::Paused.label().to_string(), p.yellow_ink),
+            State::Queued => (d.queue_pos.map(|q| format!("#{}", q + 1)).unwrap_or_default(), theme.muted_foreground),
+            State::Completed => (State::Completed.label().to_string(), p.green),
+            State::Failed => (State::Failed.label().to_string(), p.red),
+            State::Removed => (String::new(), theme.muted_foreground),
         };
-        let speed_or_status: SharedString = match d.state {
+        let (bar_value, bar_color) = match d.state {
+            State::Completed => (1., p.green),
+            State::Failed => (1., p.red),
+            s => (d.progress(), state_color(s, &p, cx)),
+        };
+        let stripes = (d.state == State::Active).then(|| ElementId::Name(format!("bar-{}", d.id).into()));
+
+        // Details: where it comes from and how much, then speed or status.
+        let size = match (d.state, d.total) {
+            (_, 0) => None,
+            (State::Completed, t) => Some(format::bytes(t)),
+            (_, t) => Some(t!("detail.progress", done = format::bytes(d.completed), total = format::bytes(t)).into_owned()),
+        };
+        let left: SharedString = match &d.error {
+            Some(e) if d.state == State::Failed => e.clone().into(),
+            _ => [host(d), size].into_iter().flatten().collect::<Vec<_>>().join(" · ").into(),
+        };
+        let right: SharedString = match d.state {
             State::Active if d.note.is_some() => format!("{}…", d.note.as_deref().unwrap_or_default()).into(),
             State::Active => d
                 .eta_secs()
                 .map(|e| format!("{} · {}", format::speed(d.dl_speed), format::duration(e)))
                 .unwrap_or_else(|| format::speed(d.dl_speed))
                 .into(),
-            State::Failed => t!("list.status.failed").to_string().into(),
             State::Paused => t!("list.status.paused").to_string().into(),
-            State::Queued => d.queue_pos.map(|q| format!("#{}", q + 1)).unwrap_or_else(|| t!("list.status.queued").into_owned()).into(),
+            State::Queued => t!("list.status.queued").to_string().into(),
             State::Completed => d.finished_at.map(|f| format::relative(f, now)).unwrap_or_default().into(),
-            State::Removed => "".into(),
+            State::Failed | State::Removed => "".into(),
         };
-        // Only failures get a subtitle; the source lives in the detail panel.
-        let subtitle = match &d.error {
-            Some(e) if d.state == State::Failed => e.clone(),
-            _ => String::new(),
-        };
-        let show_bar = matches!(d.state, State::Active | State::Paused | State::Queued) && d.total > 0;
-        let size_w = if fit == Fit::Wide { 150. } else { 110. };
 
-        h_flex()
+        v_flex()
             .id(ElementId::Name(format!("row-{}", d.id).into()))
+            .relative()
             .w_full()
-            .h(dp(ROW_H))
-            .pl_4()
-            .pr_4()
-            .gap_3()
+            .h(dp(ITEM_H))
+            .px(dp(24.))
+            .justify_center()
+            .gap(dp(9.))
             .border_b_1()
             .border_color(theme.table_row_border)
             .cursor_default()
-            .when(selected, |this| this.bg(theme.list_active))
-            .when(is_cursor && !selected, |this| this.bg(theme.list_hover))
-            .hover(|this| this.bg(theme.list_hover))
-            .child(
-                // Selection rail, like Linear's checkbox gutter.
-                div()
-                    .w(dp(2.))
-                    .h(dp(20.))
-                    .rounded_full()
-                    .when(selected || is_cursor, |this| this.bg(p.accent)),
-            )
-            .child(div().w(dp(16.)).flex().justify_center().child(status_glyph(d, cx)))
+            .when(selected || is_cursor, |this| this.bg(p.accent_soft))
+            .when(!selected && !is_cursor, |this| this.hover(|this| this.bg(theme.list_hover)))
+            .when(selected || is_cursor, |this| {
+                // Rail along the edge where lines start.
+                let rail = div().absolute().top_0().bottom_0().w(dp(3.)).bg(p.accent);
+                this.child(if crate::ui::kit::rtl() { rail.right_0() } else { rail.left_0() })
+            })
             .child(
                 h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap_2()
-                    .child(div().truncate().flex_shrink(1.).min_w(dp(40.)).child(d.name.clone()))
-                    // The subtitle gives way first, and goes when there's barely room for the name.
-                    .when(fit > Fit::Narrow, |this| this.child(
+                    .gap(dp(12.))
+                    .child(div().flex_1().min_w_0().truncate().text_size(dp(15.)).font_weight(FontWeight::SEMIBOLD).child(d.name.clone()))
+                    .child(mono(big).flex_shrink_0().text_size(dp(15.)).font_weight(FontWeight::SEMIBOLD).text_color(big_color)),
+            )
+            .child(progress_bar(bar_value, bar_color, 10., stripes, cx))
+            .child(
+                h_flex()
+                    .gap(dp(14.))
+                    .text_size(dp(13.))
+                    .text_color(theme.muted_foreground)
+                    .child(
                         div()
-                            .flex_shrink(100.)
+                            .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_xs()
-                            .text_color(if d.state == State::Failed { p.red } else { theme.muted_foreground })
-                            .child(subtitle),
-                    )),
+                            .when(d.state == State::Failed, |this| this.text_color(p.red))
+                            .child(left),
+                    )
+                    .child(mono(right).flex_shrink_0()),
             )
-            .when(fit >= Fit::Medium, |this| this.child(
-                div()
-                    .w(dp(96.))
-                    .flex_shrink_0()
-                    .when(show_bar, |this| this.child(progress_bar(d.progress(), state_color(d.state, &p, cx), 10., None, cx))),
-            ))
-            .when(fit >= Fit::Medium, |this| this.child(
-                div()
-                    .w(dp(48.))
-                    .flex_shrink_0()
-                    .text_end()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .when(show_bar, |this| this.child(format!("{:.0}%", d.progress() * 100.))),
-            ))
-            .child(div().w(dp(size_w)).flex_shrink_0().text_end().text_xs().text_color(theme.muted_foreground).child(size))
-            .child(div().w(dp(130.)).flex_shrink_0().text_end().text_xs().text_color(theme.muted_foreground).child(speed_or_status))
-            .when(fit == Fit::Wide, |this| this.child(h_flex().w(dp(96.)).flex_shrink_0().justify_end().child(chip(d.category.label(), Some(category_icon(d.category)), cx))))
-            .when(fit == Fit::Wide, |this| this.child(
-                div()
-                    .w(dp(36.))
-                    .flex_shrink_0()
-                    .text_end()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(format::relative(d.added_at, now)),
-            ))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
@@ -261,15 +232,16 @@ impl AppView {
             .into_any_element()
     }
 
-    fn render_rows(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn render_row(&mut self, ix: usize, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let snap = self.store.read(cx).snapshot().clone();
-        let fit = Fit::for_window(window, self.detail_open);
-        range
-            .filter_map(|i| match self.rows.get(i)? {
-                Row::Header { key, count } => Some(self.render_header_row(*key, *count, cx)),
-                Row::Item(idx) => snap.downloads.get(*idx).map(|d| self.render_item_row(d, fit, cx)),
-            })
-            .collect()
+        match self.rows.get(ix) {
+            Some(Row::Header { key, count }) => self.render_header_row(*key, *count, cx),
+            Some(Row::Item(idx)) => match snap.downloads.get(*idx) {
+                Some(d) => self.render_item_row(d, cx),
+                None => div().h(dp(ITEM_H)).into_any_element(),
+            },
+            None => div().into_any_element(),
+        }
     }
 
     fn render_toolbar(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -285,17 +257,22 @@ impl AppView {
         h_flex()
             .h(dp(TOOLBAR_HEIGHT))
             .flex_shrink_0()
-            .px_4()
+            .px(dp(24.))
             .gap_2()
             .border_b_1()
             .border_color(theme.border)
-            .child(div().font_weight(FontWeight::MEDIUM).child(self.nav.title()))
-            .child(div().text_color(theme.muted_foreground).child(total.to_string()))
-            .child(div().flex_1())
             .child(
-                div().w(dp(220.)).child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .items_baseline()
+                    .gap(dp(10.))
+                    .child(div().truncate().text_size(dp(22.)).font_weight(FontWeight::BOLD).child(self.nav.title()))
+                    .child(mono(total.to_string()).text_size(dp(18.)).text_color(theme.muted_foreground)),
+            )
+            .child(
+                div().w(dp(240.)).flex_shrink_0().child(
                     Input::new(&self.search)
-                        .small()
                         .prefix(Icon::new(Lucide::Search).xsmall().text_color(theme.muted_foreground))
                         .cleanable(true),
                 ),
@@ -303,7 +280,6 @@ impl AppView {
             .child(
                 Button::new("group-by")
                     .ghost()
-                    .small()
                     .icon(Icon::new(Lucide::Layers))
                     .label(group_label)
                     .dropdown_menu(move |menu, _, _| {
@@ -315,7 +291,6 @@ impl AppView {
             .child(
                 Button::new("pause-all")
                     .ghost()
-                    .small()
                     .icon(Icon::new(Lucide::Pause))
                     .tooltip(format!("{}  {}", t!("list.pause_all"), crate::platform::shortcut("⌥⌘P")))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(PauseAll), cx)).pressable("pause-all"),
@@ -323,7 +298,6 @@ impl AppView {
             .child(
                 Button::new("resume-all")
                     .ghost()
-                    .small()
                     .icon(Icon::new(Lucide::Play))
                     .tooltip(format!("{}  {}", t!("list.resume_all"), crate::platform::shortcut("⌥⌘R")))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ResumeAll), cx)).pressable("resume-all"),
@@ -331,18 +305,9 @@ impl AppView {
             .child(
                 Button::new("clear-finished")
                     .ghost()
-                    .small()
                     .icon(Icon::new(Lucide::ListX))
                     .tooltip(t!("list.clear_completed").to_string())
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ClearFinished), cx)).pressable("clear-finished"),
-            )
-            .child(
-                Button::new("add")
-                    .primary()
-                    .small()
-                    .icon(Icon::new(Lucide::Plus))
-                    .label(t!("list.add").to_string())
-                    .on_click(cx.listener(|this, _, window, cx| this.new_download(window, cx))).pressable("add"),
             )
             .into_any_element()
     }
@@ -438,10 +403,7 @@ impl AppView {
         let body: AnyElement = if self.rows.is_empty() {
             self.render_empty(cx)
         } else {
-            uniform_list("downloads", self.rows.len(), cx.processor(Self::render_rows))
-                .track_scroll(&self.scroll)
-                .flex_1()
-                .into_any_element()
+            list(self.list_state.clone(), cx.processor(Self::render_row)).flex_1().into_any_element()
         };
         // The list's key context wraps only the rows, not the toolbar: the search
         // input lives there and must receive single-key shortcuts as text.

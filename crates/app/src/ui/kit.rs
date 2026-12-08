@@ -314,21 +314,6 @@ fn kbd_colored(keys: &str, fg: Hsla, bg: Hsla) -> Div {
         .child(keys.replace(' ', ""))
 }
 
-/// Pill-shaped label (category chip).
-pub fn chip(label: impl Into<SharedString>, icon: Option<Lucide>, cx: &App) -> Div {
-    h_flex()
-        .gap_1()
-        .px_1p5()
-        .h(dp(22.))
-        .rounded_full()
-        .border_1()
-        .border_color(cx.theme().border)
-        .text_size(dp(12.))
-        .text_color(cx.theme().muted_foreground)
-        .when_some(icon, |this, i| this.child(Icon::new(i).xsmall()))
-        .child(label.into())
-}
-
 /// Section header used in the detail panel and settings.
 pub fn section_label(text: impl Into<SharedString>, cx: &App) -> Div {
     div()

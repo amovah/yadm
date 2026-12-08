@@ -55,7 +55,7 @@ pub fn open(view: &mut AppView, window: &mut Window, cx: &mut Context<AppView>) 
             .label(t!("palette.group.downloads").into_owned())
             .items(downloads.iter().map(|(_, name)| CommandItem::new().label(name.clone()).icon(Lucide::File).action(Box::new(ToggleDetails))));
         let this = this.clone();
-        dialog.entrance(gpui_kit::component::dialog::DialogEntrance::None).w(dp(640.)).close_button(false).child(
+        dialog.entrance(gpui_kit::component::dialog::DialogEntrance::FadeSlide).w(dp(640.)).close_button(false).child(
             Command::new(&state)
                 .placeholder(t!("palette.placeholder").into_owned())
                 .group(actions)

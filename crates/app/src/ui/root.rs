@@ -12,8 +12,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use crate::ui::kit::dp;
 use rust_i18n::t;
-use std::collections::{BTreeSet, HashSet};
-use std::time::Duration;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::time::{Duration, Instant};
 use yadm_core::{AddRequest, Category, Command, Download, State, ToastKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +62,37 @@ pub enum Row {
     Item(usize),
 }
 
+/// A brief effect on a download's row: it just arrived, finished or failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowFx {
+    Enter,
+    Completed,
+    Failed,
+}
+
+impl RowFx {
+    fn duration(self) -> Duration {
+        match self {
+            RowFx::Enter => Duration::from_millis(380),
+            RowFx::Completed | RowFx::Failed => Duration::from_millis(1400),
+        }
+    }
+}
+
+/// A row effect waiting to play or playing. It starts when the row is first
+/// drawn, so a row that arrives with the next snapshot still plays it whole.
+pub(super) struct PendingFx {
+    kind: RowFx,
+    queued: Instant,
+    started: Option<Instant>,
+}
+
+/// How long the detail panel keeps drawing after it closes, while it slides out.
+const DETAIL_EXIT: Duration = Duration::from_millis(450);
+
+/// Slides the detail panel in and out: quick and critically damped.
+const PANEL_SPRING: SpringConfig = SpringConfig::new(400., 40., 1.);
+
 pub struct AppView {
     pub(super) store: Entity<AppStore>,
     pub(super) focus: FocusHandle,
@@ -78,6 +109,12 @@ pub struct AppView {
     pub(super) cursor: Option<String>,
     pub(super) selected: BTreeSet<String>,
     pub(super) detail_open: bool,
+    /// Whether the detail panel was showing on the last frame.
+    detail_shown: bool,
+    /// Until when a closing detail panel stays drawn while it slides out.
+    detail_closing_until: Option<Instant>,
+    /// Entrance and finish effects on rows, by download id.
+    pub(super) row_fx: HashMap<String, PendingFx>,
     /// Rows have two heights (group headers, downloads), so the list measures them.
     pub(super) list_state: ListState,
     pub(super) settings_view: Option<Entity<SettingsView>>,
@@ -148,6 +185,9 @@ impl AppView {
             cursor: None,
             selected: BTreeSet::new(),
             detail_open: false,
+            detail_shown: false,
+            detail_closing_until: None,
+            row_fx: HashMap::new(),
             list_state: ListState::new(0, ListAlignment::Top, dp(600.)),
             settings_view: None,
             show_empty_categories: false,
@@ -164,6 +204,8 @@ impl AppView {
     }
 
     fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Effects for rows that were never drawn (filtered out, scrolled away).
+        self.row_fx.retain(|_, fx| fx.queued.elapsed() < Duration::from_secs(5));
         self.watch_clipboard(window, cx);
         self.refresh_details(cx);
     }
@@ -238,8 +280,12 @@ impl AppView {
                 ToastKind::Success => Notification::success(msg.clone()),
                 ToastKind::Error => Notification::error(msg.clone()),
             },
-            // Posted by `crate::notify`, which also covers a closed window.
-            StoreEvent::Completed { .. } | StoreEvent::Failed { .. } | StoreEvent::Added { .. } | StoreEvent::Started { .. } => return,
+            // Toasts for these are posted by `crate::notify`, which also covers
+            // a closed window; here the row only gets a brief effect.
+            StoreEvent::Added { id, .. } => return self.queue_row_fx(id, RowFx::Enter),
+            StoreEvent::Completed { id, .. } => return self.queue_row_fx(id, RowFx::Completed),
+            StoreEvent::Failed { id, .. } => return self.queue_row_fx(id, RowFx::Failed),
+            StoreEvent::Started { .. } => return,
             StoreEvent::BrowserRequest(req) => {
                 cx.activate(true);
                 window.activate_window();
@@ -255,6 +301,24 @@ impl AppView {
         };
         window.push_notification(note, cx);
         cx.notify();
+    }
+
+    fn queue_row_fx(&mut self, id: &str, kind: RowFx) {
+        self.row_fx.insert(id.to_string(), PendingFx { kind, queued: Instant::now(), started: None });
+    }
+
+    /// The effect playing on a row and how far along it is (0..1), starting it
+    /// on the row's first frame. Keeps frames coming until it ends.
+    pub(super) fn row_fx_progress(&mut self, id: &str, window: &mut Window, cx: &App) -> Option<(RowFx, f32)> {
+        let fx = self.row_fx.get_mut(id)?;
+        let started = *fx.started.get_or_insert_with(Instant::now);
+        let t = started.elapsed().as_secs_f32() / fx.kind.duration().as_secs_f32();
+        if t >= 1. || cx.reduce_motion() {
+            self.row_fx.remove(id);
+            return None;
+        }
+        window.request_animation_frame();
+        Some((fx.kind, t))
     }
 
     // ---- derived rows -----------------------------------------------------
@@ -427,7 +491,7 @@ impl AppView {
         window.open_alert_dialog(cx, move |alert, _, _| {
             let (allow, deny) = (store.clone(), store.clone());
             alert
-                .entrance(gpui_kit::component::dialog::DialogEntrance::None)
+                .entrance(gpui_kit::component::dialog::DialogEntrance::FadeSlide)
                 .title(t!("window.pair.title", browser = browser).to_string())
                 .description(t!("window.pair.description").to_string())
                 .show_cancel(true)
@@ -501,7 +565,7 @@ impl AppView {
             let (finished, unfinished) = (finished.clone(), unfinished.clone());
             let store = store.clone();
             alert
-                .entrance(gpui_kit::component::dialog::DialogEntrance::None)
+                .entrance(gpui_kit::component::dialog::DialogEntrance::FadeSlide)
                 .title(title.clone())
                 .description(description.clone())
                 .show_cancel(true)
@@ -698,6 +762,37 @@ impl Render for AppView {
             let list_room = window.viewport_size().width
                 - dp(crate::ui::sidebar::SIDEBAR_W + 12. + crate::ui::detail::DETAIL_W);
             let show_detail = self.detail_open && list_room >= dp(480.);
+            // A closing panel keeps drawing while it slides out, then goes away.
+            if self.detail_shown && !show_detail {
+                self.detail_closing_until = Some(Instant::now() + DETAIL_EXIT);
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(DETAIL_EXIT).await;
+                    this.update(cx, |_, cx| cx.notify()).ok();
+                })
+                .detach();
+            }
+            if show_detail {
+                self.detail_closing_until = None;
+            }
+            self.detail_shown = show_detail;
+            let draw_detail = show_detail || self.detail_closing_until.is_some_and(|t| Instant::now() < t);
+            // Clips the panel to its sliding width. The panel sits against the
+            // list, so the edge facing the list shows first.
+            let detail = div()
+                .h_full()
+                .flex_shrink_0()
+                .flex()
+                .when(crate::ui::kit::rtl(), |this| this.justify_end())
+                .overflow_hidden()
+                .when(draw_detail, |this| this.child(self.render_detail(window, cx)))
+                .with_spring(
+                    "detail-panel",
+                    SpringAnimation::new(PANEL_SPRING).to(if show_detail { 1. } else { 0. }).from(0.),
+                    |el, t| {
+                        let t = t.clamp(0., 1.);
+                        el.w(dp(crate::ui::detail::DETAIL_W * t)).opacity(t)
+                    },
+                );
             root.child(self.render_sidebar(window, cx)).child(
                 // The inset content panel.
                 div().flex_1().min_w_0().h_full().py(dp(12.)).pe(dp(12.)).child(
@@ -714,7 +809,7 @@ impl Render for AppView {
                                 .min_h_0()
                                 .w_full()
                                 .child(div().flex_1().min_w_0().h_full().child(main))
-                                .when(show_detail, |this| this.child(self.render_detail(window, cx))),
+                                .child(detail),
                         ),
                 ),
             )

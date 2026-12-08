@@ -1,7 +1,7 @@
 //! Right-hand detail panel: large progress, stats, the piece map, actions
 //! and properties of the download under the cursor.
 
-use super::kit::{category_icon, mono, progress_bar, property, section_label, stat_tile, state_color, status_dot};
+use super::kit::{category_icon, glide, mono, progress_bar, property, section_label, stat_tile, state_color, status_dot};
 use super::root::AppView;
 use crate::actions::*;
 use crate::theme::palette;
@@ -76,7 +76,7 @@ impl AppView {
                             .child(div().flex_1().truncate().text_xs().child(if name.is_empty() { t!("detail.pending").into_owned() } else { name }))
                             .child(div().text_xs().text_color(theme.muted_foreground).child(format::bytes(f.length))),
                     )
-                    .child(progress_bar(pct, theme.progress_bar, 4., None, cx))
+                    .child(progress_bar(ElementId::Name(format!("file-bar-{}-{}", d.id, f.index).into()), pct, theme.progress_bar, 4., false, cx))
             }))
             .into_any_element()
     }
@@ -148,12 +148,20 @@ impl AppView {
                     h_flex()
                         .items_baseline()
                         .gap(dp(2.))
-                        .child(mono(format!("{:.0}", pct.floor())).text_size(dp(56.)).line_height(dp(56.)).font_weight(FontWeight::SEMIBOLD))
+                        .child(
+                            div()
+                                .font_family(crate::fonts::MONO)
+                                .text_size(dp(56.))
+                                .line_height(dp(56.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                // Keyed by download, so moving the cursor shows the new value at once.
+                                .with_spring(ElementId::Name(format!("detail-pct-{}", d.id).into()), glide(pct, 0.05), |el, v| el.child(format!("{:.0}", v.clamp(0., 100.).floor()))),
+                        )
                         .child(mono("%").text_size(dp(28.)).text_color(theme.muted_foreground))
                         .child(div().flex_1())
                         .child(div().text_size(dp(15.)).text_color(if d.state == State::Active { theme.muted_foreground } else { color }).child(left.unwrap_or_else(|| d.state.label().to_string()))),
                 )
-                .child(progress_bar(d.progress(), color, 16., (d.state == State::Active).then(|| ElementId::Name("detail-bar".into())), cx))
+                .child(progress_bar(ElementId::Name(format!("detail-bar-{}", d.id).into()), d.progress(), color, 16., d.state == State::Active, cx))
         } else {
             h_flex().gap(dp(8.)).child(status_dot("detail-state", color, 10., false)).child(div().text_size(dp(16.)).font_weight(FontWeight::SEMIBOLD).text_color(color).child(d.state.label().to_string()))
         };

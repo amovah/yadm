@@ -1,7 +1,7 @@
 //! The grouped, virtualized download list with Linear-style rows.
 
-use super::kit::{ROW_H, category_icon, kbd, kbd_on, mono, progress_bar, state_color, state_icon};
-use super::root::{AppView, GroupBy, GroupKey, Nav, Row, TOOLBAR_HEIGHT};
+use super::kit::{ROW_H, category_icon, glide, kbd, kbd_on, mono, progress_bar, state_color, state_icon};
+use super::root::{AppView, GroupBy, GroupKey, Nav, Row, RowFx, TOOLBAR_HEIGHT};
 use crate::actions::{self, *};
 use crate::theme::palette;
 use gpui_kit::assets::IconName as Lucide;
@@ -70,18 +70,19 @@ impl AppView {
             .into_any_element()
     }
 
-    fn render_item_row(&self, d: &Download, cx: &mut Context<Self>) -> AnyElement {
+    /// `fx` is a brief effect in progress on this row and how far along it is (0..1).
+    fn render_item_row(&self, d: &Download, fx: Option<(RowFx, f32)>, cx: &mut Context<Self>) -> AnyElement {
         let p = palette(cx);
         let theme = cx.theme().clone();
         let selected = self.selected.contains(&d.id);
         let is_cursor = self.cursor.as_deref() == Some(d.id.as_str());
         let id = d.id.clone();
         let now = chrono::Utc::now().timestamp_millis();
-        let pct = format!("{:.0}%", d.progress() * 100.);
 
-        // The large value at the end of the first line.
+        // The large value at the end of the first line; a percentage glides.
+        let pct = (matches!(d.state, State::Active | State::Paused) && d.total > 0).then(|| d.progress() * 100.);
         let (big, big_color): (String, Hsla) = match d.state {
-            State::Active | State::Paused if d.total > 0 => (pct, if d.state == State::Active { p.accent_ink } else { p.yellow_ink }),
+            State::Active | State::Paused if d.total > 0 => (String::new(), if d.state == State::Active { p.accent_ink } else { p.yellow_ink }),
             State::Active => ("—".into(), p.accent_ink),
             State::Paused => (State::Paused.label().to_string(), p.yellow_ink),
             State::Queued => (d.queue_pos.map(|q| format!("#{}", q + 1)).unwrap_or_default(), theme.muted_foreground),
@@ -94,7 +95,6 @@ impl AppView {
             State::Failed => (1., p.red),
             s => (d.progress(), state_color(s, &p, cx)),
         };
-        let stripes = (d.state == State::Active).then(|| ElementId::Name(format!("bar-{}", d.id).into()));
 
         // Details: where it comes from and how much, then speed or status.
         let size = match (d.state, d.total) {
@@ -137,22 +137,41 @@ impl AppView {
                 let rail = div().absolute().top_0().bottom_0().w(dp(3.)).bg(p.accent);
                 this.child(if crate::ui::kit::rtl() { rail.right_0() } else { rail.left_0() })
             })
+            .map(|this| match fx {
+                // A new download drops into place while fading in.
+                Some((RowFx::Enter, t)) => {
+                    let e = 1. - (1. - t).powi(3);
+                    this.opacity(e).top(dp(-12. * (1. - e)))
+                }
+                // A finished or failed one glows in its state color, then fades back.
+                Some((kind @ (RowFx::Completed | RowFx::Failed), t)) => {
+                    let color = if kind == RowFx::Completed { p.green } else { p.red };
+                    let glow = if t < 0.2 { 1. } else { 1. - (t - 0.2) / 0.8 };
+                    this.child(div().absolute().inset_0().bg(color.opacity(0.2 * glow * glow)))
+                }
+                None => this,
+            })
             .child(
                 h_flex()
                     .gap(dp(12.))
                     .child(div().flex_1().min_w_0().truncate().text_size(dp(15.)).font_weight(FontWeight::SEMIBOLD).child(d.name.clone()))
-                    .child(
+                    .child({
                         // Numbers (33%, #2) in the mono font; words (Completed) in the interface font.
-                        div()
+                        let el = div()
                             .flex_shrink_0()
-                            .when(big.starts_with(|c: char| c.is_ascii_digit() || c == '#'), |this| this.font_family(crate::fonts::MONO))
+                            .when(pct.is_some() || big.starts_with('#'), |this| this.font_family(crate::fonts::MONO))
                             .text_size(dp(15.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(big_color)
-                            .child(big),
-                    ),
+                            .text_color(big_color);
+                        match pct {
+                            Some(pct) => el
+                                .with_spring(ElementId::Name(format!("pct-{}", d.id).into()), glide(pct, 0.05), |el, v| el.child(format!("{:.0}%", v.clamp(0., 100.))))
+                                .into_any_element(),
+                            None => el.child(big).into_any_element(),
+                        }
+                    }),
             )
-            .child(progress_bar(bar_value, bar_color, 10., stripes, cx))
+            .child(progress_bar(ElementId::Name(format!("bar-{}", d.id).into()), bar_value, bar_color, 10., d.state == State::Active, cx))
             .child(
                 h_flex()
                     .gap(dp(14.))
@@ -241,12 +260,15 @@ impl AppView {
             .into_any_element()
     }
 
-    fn render_row(&mut self, ix: usize, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let snap = self.store.read(cx).snapshot().clone();
         match self.rows.get(ix) {
             Some(Row::Header { key, count }) => self.render_header_row(*key, *count, cx),
             Some(Row::Item(idx)) => match snap.downloads.get(*idx) {
-                Some(d) => self.render_item_row(d, cx),
+                Some(d) => {
+                    let fx = self.row_fx_progress(&d.id, window, cx);
+                    self.render_item_row(d, fx, cx)
+                }
                 None => div().h(dp(ITEM_H)).into_any_element(),
             },
             None => div().into_any_element(),

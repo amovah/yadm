@@ -128,18 +128,30 @@ pub fn category_icon(c: Category) -> Lucide {
     }
 }
 
-/// A rounded progress track `height` design pixels tall. With `stripes`, the
-/// filled part carries diagonal stripes that drift while the download runs;
-/// the id must be unique per bar.
-pub fn progress_bar(value: f32, color: Hsla, height: f32, stripes: Option<ElementId>, cx: &App) -> Div {
+/// Critically damped spring for values that move on their own (progress,
+/// percentages): glides to each new value in about half a second without
+/// overshooting it.
+pub const GLIDE_SPRING: SpringConfig = SpringConfig::new(144., 24., 1.);
+
+/// A spring gliding to `target`, settling within `epsilon` of it. A newly
+/// shown element starts at its value instead of gliding up from zero.
+pub fn glide(target: f32, epsilon: f32) -> SpringAnimation<f32> {
+    SpringAnimation::new(GLIDE_SPRING).to(target).with_epsilon(epsilon)
+}
+
+/// A rounded progress track `height` design pixels tall whose fill glides to
+/// each new value. With `striped`, the fill carries diagonal stripes that
+/// drift while the download runs. The id must be unique per bar and stable
+/// for the download it shows.
+pub fn progress_bar(id: impl Into<ElementId>, value: f32, color: Hsla, height: f32, striped: bool, cx: &App) -> Div {
     let fill = div()
         .h_full()
         .rounded_full()
         .bg(color)
-        .w(relative(value.clamp(0., 1.)))
         .relative()
         .overflow_hidden()
-        .when_some(stripes, |this, id| this.child(div().absolute().inset_0().child(moving_stripes(id))));
+        .when(striped, |this| this.child(div().absolute().inset_0().child(moving_stripes("stripes".into()))))
+        .with_spring(id, glide(value.clamp(0., 1.), 0.0005), |el, v| el.w(relative(v.clamp(0., 1.))));
     div()
         .h(dp(height))
         .w_full()

@@ -186,7 +186,7 @@ impl AddDownload {
             }
             let wide = view.read(cx).wide();
             dialog
-                .entrance(gpui_kit::component::dialog::DialogEntrance::None)
+                .entrance(gpui_kit::component::dialog::DialogEntrance::FadeSlide)
                 .title(h_flex().gap_2().child(Icon::new(Lucide::ArrowDownToLine).small()).child(t!("add.title").to_string()))
                 .w(dp(if wide { 780. } else { 660. }))
                 .child(view.clone())
